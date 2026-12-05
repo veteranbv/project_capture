@@ -82,7 +82,6 @@ with open(file_path, 'r', encoding='utf-8') as f:
 
 - Validate and sanitize all user inputs
 - Never log sensitive information
-- Use the security scanner for detecting secrets
 - Follow the principle of least privilege
 
 ## Development Workflow

@@ -1,94 +1,23 @@
-import json
 from datetime import datetime
 from pathlib import Path
 from typing import cast
 
-import streamlit as st  # type: ignore
+import streamlit as st
 
 from project_capture.core.capture import save_project_contents
-from project_capture.core.types import (
-    AppConfig,
-    ProjectConfig,
-    is_valid_app_config,
-    is_valid_project_config,
+from project_capture.core.config import (
+    MAX_CONFIGS_PER_PROJECT,
+    add_configuration,
+    create_default_config,
+    delete_configuration,
+    load_config,
+    save_config,
+    update_configuration,
 )
+from project_capture.core.types import ProjectConfig, is_valid_project_config
 from project_capture.core.utils import configure_logging, copy_to_clipboard, sanitize_filename
 
-# Configure logging
 logger = configure_logging()
-
-CONFIG_FILE = "config.json"
-MAX_CONFIGS_PER_PROJECT = 5
-
-
-def create_default_config(root_directory: str | Path) -> ProjectConfig:
-    """Create a default configuration for a directory.
-
-    Args:
-        root_directory (str | Path): The root directory path
-
-    Returns:
-        ProjectConfig: A default configuration
-    """
-    name = Path(root_directory).name
-    config = {  # type: ignore
-        "project_name": name,
-        "directory": str(root_directory),
-        "output_pattern": f"{name}_contents-{{time}}.md",
-        "include_in_prompt": True,
-        "ignore_patterns": [],
-        "last_used": datetime.now().strftime("%Y-%m-%d"),
-    }
-    assert is_valid_project_config(config)
-    return cast(ProjectConfig, config)
-
-
-# Load config
-@st.cache_data
-def load_config() -> AppConfig:
-    """Load configuration from the JSON file with basic validation.
-
-    Returns:
-        AppConfig: The configuration dictionary containing a list of project configurations
-    """
-    if Path(CONFIG_FILE).exists():
-        try:
-            with open(CONFIG_FILE, "r") as f:
-                config = json.load(f)
-                if not is_valid_app_config(config):
-                    raise ValueError("Invalid configuration structure")
-                return cast(AppConfig, config)
-        except (json.JSONDecodeError, ValueError) as e:
-            logger.error(
-                f"Error loading {CONFIG_FILE}: {str(e)}. Using default configuration."
-            )
-    return cast(AppConfig, {"configurations": []})
-
-
-# Save config
-def save_config(config: AppConfig) -> None:
-    """Save configuration to the JSON file.
-
-    Args:
-        config (AppConfig): The configuration dictionary to save
-    """
-    try:
-        with open(CONFIG_FILE, "w") as f:
-            json.dump(config, f, indent=4)
-    except IOError as e:
-        logger.error(f"Error writing to {CONFIG_FILE}: {str(e)}")
-
-
-def get_subdirectories(path: str | Path) -> list[Path]:
-    """Get all subdirectories in the given path.
-
-    Args:
-        path (str | Path): The directory path to scan
-
-    Returns:
-        list[Path]: List of subdirectory paths
-    """
-    return [d for d in Path(path).iterdir() if d.is_dir()]
 
 
 def main():
@@ -226,30 +155,19 @@ def main():
                 new_config = cast(ProjectConfig, new_config)
 
                 if action == "Edit":
-                    config["configurations"][  # type: ignore
-                        config["configurations"].index(selected_config)  # type: ignore
-                    ] = new_config
+                    index = config["configurations"].index(selected_config)
+                    update_configuration(config, index, new_config)
                 else:
-                    if (
-                        len(
-                            [
-                                c
-                                for c in config["configurations"]  # type: ignore
-                                if c["directory"] == root_directory
-                            ]
-                        )
-                        >= MAX_CONFIGS_PER_PROJECT
-                    ):
+                    matching = [
+                        c
+                        for c in config["configurations"]
+                        if c["directory"] == root_directory
+                    ]
+                    if len(matching) >= MAX_CONFIGS_PER_PROJECT:
                         st.warning(
                             f"Maximum configurations ({MAX_CONFIGS_PER_PROJECT}) reached. Replacing oldest."
                         )
-                        config["configurations"] = [  # type: ignore
-                            c
-                            for c in config["configurations"]  # type: ignore
-                            if c["directory"] != root_directory
-                        ] + [new_config]
-                    else:
-                        config["configurations"].append(new_config)  # type: ignore
+                    add_configuration(config, new_config)
 
                 save_config(config)
                 st.success("Configuration saved!")
@@ -258,7 +176,7 @@ def main():
 
     elif action == "Delete":
         if st.button("Confirm Deletion"):
-            config["configurations"].remove(selected_config)
+            delete_configuration(config, config["configurations"].index(selected_config))
             save_config(config)
             st.success("Configuration deleted!")
             st.rerun()

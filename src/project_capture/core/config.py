@@ -2,58 +2,57 @@ import json
 import logging
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Dict, List, Optional, cast
+from typing import cast
 
+from project_capture.core.constants import CONFIG_FILE, MAX_CONFIGS_PER_PROJECT
 from project_capture.core.exceptions import ProjectSnapshotError
-from project_capture.core.types import AppConfig, ProjectConfig, is_valid_app_config, is_valid_project_config
-from project_capture.core.utils import sanitize_filename
-
-# Default configuration file path
-CONFIG_FILE = "config.json"
-# Maximum configurations per project
-MAX_CONFIGS_PER_PROJECT = 5
+from project_capture.core.types import (
+    AppConfig,
+    ProjectConfig,
+    is_valid_app_config,
+    is_valid_project_config,
+)
 
 logger = logging.getLogger("snapshot")
 
 
+def _with_gitignore_defaults(raw: dict) -> dict:
+    completed = dict(raw)
+    completed.setdefault("use_local_gitignore", True)
+    completed.setdefault("use_project_gitignore", True)
+    return completed
+
+
 def load_config(config_file: str = CONFIG_FILE) -> AppConfig:
-    """
-    Load configuration from the JSON file with validation.
-
-    Args:
-        config_file (str, optional): Path to the configuration file. Defaults to CONFIG_FILE.
-
-    Returns:
-        AppConfig: The loaded configuration or a default configuration if the file doesn't exist or is invalid.
-    """
     if Path(config_file).exists():
         try:
-            with open(config_file, "r") as f:
-                config = json.load(f)
-                if not is_valid_app_config(config):
-                    raise ValueError("Invalid configuration structure")
-                return cast(AppConfig, config)
+            with Path(config_file).open() as f:
+                loaded = json.load(f)
+            if isinstance(loaded, dict) and isinstance(loaded.get("configurations"), list):
+                loaded = dict(loaded)
+                loaded["configurations"] = [
+                    _with_gitignore_defaults(item) if isinstance(item, dict) else item
+                    for item in loaded["configurations"]
+                ]
+            if not is_valid_app_config(loaded):
+                raise ValueError("Invalid configuration structure")
+            return cast(AppConfig, loaded)
         except (json.JSONDecodeError, ValueError) as e:
             logger.error(
-                f"Error loading {config_file}: {str(e)}. Using default configuration."
+                f"Error loading {config_file}: {e}. Using default configuration."
             )
     return cast(AppConfig, {"configurations": []})
 
 
 def save_config(config: AppConfig, config_file: str = CONFIG_FILE) -> None:
-    """
-    Save configuration to the JSON file.
-
-    Args:
-        config (AppConfig): The configuration to save.
-        config_file (str, optional): Path to the configuration file. Defaults to CONFIG_FILE.
-    """
+    if not is_valid_app_config(config):
+        raise ProjectSnapshotError("Refusing to save an invalid configuration")
     try:
-        with open(config_file, "w") as f:
+        with Path(config_file).open("w") as f:
             json.dump(config, f, indent=4)
-    except IOError as e:
-        logger.error(f"Error writing to {config_file}: {str(e)}")
-        raise ProjectSnapshotError(f"Failed to save configuration: {str(e)}")
+    except OSError as e:
+        logger.error(f"Error writing to {config_file}: {e}")
+        raise ProjectSnapshotError(f"Failed to save configuration: {e}") from e
 
 
 def create_default_config(root_directory: str | Path) -> ProjectConfig:
@@ -86,17 +85,7 @@ def create_default_config(root_directory: str | Path) -> ProjectConfig:
     return cast(ProjectConfig, config)
 
 
-def is_duplicate_config(new_config: ProjectConfig, existing_configs: List[ProjectConfig]) -> bool:
-    """
-    Check if a configuration is a duplicate of an existing one.
-
-    Args:
-        new_config (ProjectConfig): The new configuration to check.
-        existing_configs (List[ProjectConfig]): List of existing configurations.
-
-    Returns:
-        bool: True if the configuration is a duplicate, False otherwise.
-    """
+def is_duplicate_config(new_config: ProjectConfig, existing_configs: list[ProjectConfig]) -> bool:
     for config in existing_configs:
         if (
             config["project_name"] == new_config["project_name"]

@@ -1,22 +1,18 @@
-import json
 import sys
 import time
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Dict, List, Optional, cast
+from typing import Optional, cast
 
-from rich.console import Console  # type: ignore
-from rich.panel import Panel  # type: ignore
-from rich.progress import Progress, SpinnerColumn, TextColumn, TimeElapsedColumn  # type: ignore
-from rich.prompt import Confirm, Prompt  # type: ignore
-from rich.table import Table  # type: ignore
+from rich.console import Console
+from rich.panel import Panel
+from rich.progress import Progress, SpinnerColumn, TextColumn, TimeElapsedColumn
+from rich.prompt import Confirm, Prompt
+from rich.table import Table
 
 from project_capture.core.capture import save_project_contents
 from project_capture.core.config import (
-    CONFIG_FILE,
-    MAX_CONFIGS_PER_PROJECT,
     add_configuration,
-    create_default_config,
     delete_configuration,
     is_duplicate_config,
     load_config,
@@ -25,7 +21,7 @@ from project_capture.core.config import (
 )
 from project_capture.core.constants import IGNORE_PATTERN_TEMPLATES
 from project_capture.core.exceptions import ProjectSnapshotError
-from project_capture.core.types import AppConfig, ProjectConfig, ProjectContentsResult
+from project_capture.core.types import ProjectConfig
 from project_capture.core.utils import (
     configure_logging,
     copy_to_clipboard,
@@ -396,78 +392,7 @@ def create_or_edit_configuration(
     return cast(ProjectConfig, config)
 
 
-def is_duplicate_config(new_config: dict, existing_configs: list) -> bool:
-    """
-    Check if a configuration is a duplicate of an existing one.
-
-    Args:
-        new_config (dict): The new configuration to check.
-        existing_configs (list): List of existing configurations.
-
-    Returns:
-        bool: True if the configuration is a duplicate, False otherwise.
-    """
-    for config in existing_configs:
-        if (
-            config["project_name"] == new_config["project_name"]
-            and config["directory"] == new_config["directory"]
-            and config["output_pattern"] == new_config["output_pattern"]
-            and config["include_in_prompt"] == new_config["include_in_prompt"]
-        ):
-            return True
-    return False
-
-
-def delete_configuration(config: dict, index: int) -> None:
-    """
-    Delete a configuration from the list.
-
-    Args:
-        config (dict): The configuration dictionary.
-        index (int): The index of the configuration to delete.
-    """
-    del config["configurations"][index]
-
-
-def edit_configuration(config: dict, index: int, new_config: dict) -> None:
-    """
-    Edit an existing configuration.
-
-    Args:
-        config (dict): The configuration dictionary.
-        index (int): The index of the configuration to edit.
-        new_config (dict): The new configuration data.
-    """
-    config["configurations"][index] = new_config
-
-
-def add_configuration(config: dict, new_config: dict) -> None:
-    """
-    Add a new configuration using FIFO if the limit is reached.
-
-    Args:
-        config (dict): The main configuration dictionary.
-        new_config (dict): The new configuration to add.
-    """
-    matching_configs = [
-        c for c in config["configurations"] if c["directory"] == new_config["directory"]
-    ]
-
-    if len(matching_configs) >= MAX_CONFIGS_PER_PROJECT:
-        # Remove the oldest configuration for this project
-        oldest_config = min(
-            matching_configs,
-            key=lambda x: datetime.strptime(x["last_used"], "%Y-%m-%d"),
-        )
-        config["configurations"].remove(oldest_config)
-        logger.info(f"Removed oldest configuration for {new_config['project_name']}")
-
-    config["configurations"].append(new_config)
-    logger.info(f"Added new configuration for {new_config['project_name']}")
-
-
 def main():
-    """Main function to execute the project snapshot tool."""
     try:
         # Load app configuration
         app_config = load_config()
@@ -529,9 +454,8 @@ def main():
                     )
                     index = int(delete_choice) - 1
                     config_index = app_config["configurations"].index(matching_configs[index])
-                    
-                    # Delete from main config
-                    deleted_config = app_config["configurations"].pop(config_index)
+                    deleted_config = app_config["configurations"][config_index]
+                    delete_configuration(app_config, config_index)
                     matching_configs.pop(index)
                     save_config(app_config)
                     

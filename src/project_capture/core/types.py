@@ -1,5 +1,7 @@
 from enum import Enum, auto
-from typing import Any, Dict, List, Literal, NotRequired, Optional, TypedDict, TypeGuard, Union
+from typing import Any, Dict, List, Literal, Optional, TypedDict, TypeGuard
+
+from typing_extensions import NotRequired
 
 
 class OutputFormat(Enum):

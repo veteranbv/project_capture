@@ -6,19 +6,18 @@ import logging
 import mmap
 import os
 import time
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Callable, Dict, Iterator, List, Optional, Set, Tuple, TextIO
+from typing import Any, Callable, Dict, Iterator, List, Optional, Set, TextIO, Tuple
 import tempfile
-import queue
-import threading
 
-import pathspec  # type: ignore
+import pathspec
 
 from project_capture.core.constants import BINARY_EXTENSIONS, LANGUAGE_MAP
 from project_capture.core.exceptions import ProjectSnapshotError
+from project_capture.core.types import ProjectContentsResult
 
 logger = logging.getLogger(__name__)
 
@@ -281,17 +280,15 @@ class StreamingCapture:
         all_files.sort(key=lambda p: str(p.relative_to(self.root_directory)))
         return iter(all_files)
     
-    def _write_directory_tree(self, output: TextIO, patterns: pathspec.PathSpec):
-        """Write directory tree structure."""
+    def _write_directory_tree(self, output: TextIO, files: List[Path]) -> None:
         output.write("## Directory Tree\n\n```\n")
         output.write(f"{self.root_directory.name}/\n")
         
         seen_dirs = {Path(".")}
         
-        for file_path in self._walk_sorted(patterns):
+        for file_path in files:
             rel_path = file_path.relative_to(self.root_directory)
             
-            # Ensure parent directories are shown
             for i, parent in enumerate(rel_path.parents[:-1]):
                 if parent not in seen_dirs:
                     seen_dirs.add(parent)
@@ -326,11 +323,6 @@ class StreamingCapture:
             ]
             
             result.content = "".join(output_parts)
-            
-            # Track file type
-            ext = file_path.suffix.lower()
-            self.stats.file_types[ext] = self.stats.file_types.get(ext, 0) + 1
-            
         except ProjectSnapshotError as e:
             if "Binary file" in str(e):
                 result.skipped = True
@@ -351,134 +343,98 @@ class StreamingCapture:
         
         return result
     
-    def _writer_thread(self, output: TextIO, result_queue: queue.Queue, done_event: threading.Event):
-        """Thread that writes results to output file as they become available."""
-        while not done_event.is_set() or not result_queue.empty():
-            try:
-                result = result_queue.get(timeout=0.1)
-                
-                # Write content
-                output.write(result.content)
-                output.flush()  # Ensure data is written
-                
-                # Update statistics
-                if result.processed:
-                    self.stats.processed_files += 1
-                    self.stats.total_lines += result.lines
-                    self.stats.total_size += result.size
-                elif result.skipped:
-                    self.stats.skipped_files += 1
-                
-                if result.error:
-                    self.stats.errors.append(f"{result.path}: {result.error}")
-                
-            except queue.Empty:
-                continue
-    
+    def _record(self, result: FileResult) -> None:
+        if result.processed:
+            self.stats.processed_files += 1
+            self.stats.total_lines += result.lines
+            self.stats.total_size += result.size
+            ext = result.path.suffix.lower()
+            self.stats.file_types[ext] = self.stats.file_types.get(ext, 0) + 1
+        elif result.skipped:
+            self.stats.skipped_files += 1
+
+        if result.error:
+            self.stats.errors.append(f"{result.path}: {result.error}")
+
+    def _process_files(self, files: List[Path]) -> List[FileResult]:
+        total = len(files)
+        results: List[FileResult] = []
+
+        def take(result: FileResult) -> None:
+            results.append(result)
+            if self.progress_callback:
+                self.progress_callback(len(results), total)
+
+        if total == 0 or self.max_workers <= 1:
+            for path in files:
+                take(self._process_file(path))
+            return results
+
+        with ThreadPoolExecutor(max_workers=self.max_workers) as executor:
+            for result in executor.map(self._process_file, files):
+                take(result)
+        return results
+
     def capture(
         self,
         additional_patterns: Optional[List[str]] = None,
         use_local_gitignore: bool = True,
         use_project_gitignore: bool = True,
-    ) -> Dict[str, any]:
+    ) -> ProjectContentsResult:
         """
         Capture project with streaming output.
         """
         logger.info(f"Starting capture of: {self.root_directory}")
-        
-        # Load patterns
+
         pattern_specs = []
-        
+
         if use_local_gitignore:
             pattern_specs.append(self.pattern_matcher.load_gitignore(Path.cwd()))
-        
+
         if use_project_gitignore:
             pattern_specs.append(self.pattern_matcher.load_gitignore(self.root_directory))
-        
+
         combined_patterns = self.pattern_matcher.combine_patterns(
             pattern_specs, additional_patterns
         )
-        
-        # Capture with atomic write
+
+        output_resolved = self.output_path.resolve()
+
+        def _is_output_file(path: Path) -> bool:
+            try:
+                return path.resolve() == output_resolved
+            except (OSError, RuntimeError):
+                return False
+
+        files = [
+            path
+            for path in self._walk_sorted(combined_patterns)
+            if not _is_output_file(path)
+        ]
+        results = self._process_files(files)
+
         with atomic_write(self.output_path) as output:
-            # Write header
             output.write(f"# Project Snapshot: {self.project_name}\n\n")
-            
+
             if self.include_in_prompt:
                 output.write("<project_contents>\n")
-            
-            # Write directory tree
-            self._write_directory_tree(output, combined_patterns)
-            
-            # Write file contents header
+
+            self._write_directory_tree(output, files)
             output.write("## File Contents\n\n")
-            
-            # Set up streaming pipeline
-            result_queue = queue.Queue(maxsize=self.max_workers * 2)
-            done_event = threading.Event()
-            
-            # Start writer thread
-            writer = threading.Thread(
-                target=self._writer_thread,
-                args=(output, result_queue, done_event)
-            )
-            writer.start()
-            
-            # Process files in parallel
-            with ThreadPoolExecutor(max_workers=self.max_workers) as executor:
-                # Submit all files
-                file_list = list(self._walk_sorted(combined_patterns))
-                total_files = len(file_list)
-                
-                futures = {
-                    executor.submit(self._process_file, file_path): file_path
-                    for file_path in file_list
-                }
-                
-                # Process results as they complete
-                processed_count = 0
-                for future in as_completed(futures):
-                    try:
-                        result = future.result()
-                        result_queue.put(result)
-                        processed_count += 1
-                        
-                        # Call progress callback if provided
-                        if self.progress_callback:
-                            self.progress_callback(processed_count, total_files)
-                            
-                    except Exception as e:
-                        file_path = futures[future]
-                        logger.error(f"Failed to process {file_path}: {e}")
-                        # Create error result
-                        error_result = FileResult(
-                            path=file_path,
-                            processed=False,
-                            error=str(e),
-                            content=f"### {file_path.relative_to(self.root_directory)}\n\n```\nProcessing failed: {e}\n```\n\n"
-                        )
-                        result_queue.put(error_result)
-                        processed_count += 1
-                        
-                        # Call progress callback even for errors
-                        if self.progress_callback:
-                            self.progress_callback(processed_count, total_files)
-            
-            # Signal writer thread to finish
-            done_event.set()
-            writer.join()
-            
-            # Write footer
+            for result in results:
+                output.write(result.content)
+                self._record(result)
+
             if self.include_in_prompt:
                 output.write("</project_contents>\n")
-        
+
         logger.info(
             f"Capture completed in {self.stats.elapsed_time:.2f}s. "
             f"Processed: {self.stats.processed_files}, "
             f"Skipped: {self.stats.skipped_files}, "
             f"Errors: {len(self.stats.errors)}"
         )
-        
+
         return {
             "processed": self.stats.processed_files,
             "skipped": self.stats.skipped_files,
@@ -504,10 +460,10 @@ def save_project_contents(
     max_workers: Optional[int] = None,
     check_binary_content: bool = True,
     progress_callback: Optional[Callable[[int, int], None]] = None,
-) -> Dict[str, any]:
+) -> ProjectContentsResult:
     """
     Enhanced version of save_project_contents with streaming and better error handling.
-    
+
     Maintains backward compatibility with the original function signature.
     """
     capture = StreamingCapture(

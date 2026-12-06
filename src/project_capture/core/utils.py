@@ -118,32 +118,3 @@ def get_output_path(
         
     output_path = base_dir / "output" / project_name / output_filename
     return output_path
-
-
-def is_binary_file_content(file_path: Path, check_content: bool = False) -> bool:
-    """
-    Enhanced method to check if a file is binary by examining content.
-    
-    Args:
-        file_path (Path): Path to the file to check
-        check_content (bool, optional): Whether to examine file content. Defaults to False.
-        
-    Returns:
-        bool: True if file is binary, False otherwise
-    """
-    from snapshot.capture import BINARY_EXTENSIONS
-    
-    # First use fast extension check
-    if file_path.suffix.lower() in BINARY_EXTENSIONS:
-        return True
-        
-    # For uncertain files or when forced, check content (first 1024 bytes)
-    if check_content:
-        try:
-            with open(file_path, 'rb') as f:
-                chunk = f.read(1024)
-                return b'\0' in chunk  # Binary files typically contain null bytes
-        except Exception:
-            return True  # Consider unreadable files as binary for safety
-            
-    return False

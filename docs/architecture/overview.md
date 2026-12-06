@@ -12,7 +12,6 @@ project_capture/
 │   └── project_capture/
 │       ├── cli/          # Command-line interface
 │       ├── core/         # Core capture logic
-│       ├── formats/      # Output format handlers
 │       └── web/          # Web interface (Streamlit)
 ├── tests/
 │   ├── unit/            # Unit tests
@@ -36,20 +35,16 @@ project_capture/
 - Supports multiple configurations per directory
 - Persists settings in `config.json`
 
-### 3. Output Formats (`formats/`)
+### 3. Output
 
-- **BaseFormatter**: Abstract base class for formatters
-- **Markdown**: Default human-readable format
-- **JSON**: Structured format (ready for implementation)
-- **YAML**: Alternative structured format (ready for implementation)
+`save_project_contents` in `core/capture.py` writes one markdown snapshot. There is no second formatter package.
 
 ## Key Design Decisions
 
 ### Memory Efficiency
 
-- **Streaming Output**: Files are processed and written incrementally
+- **Ordered output**: File sections follow the sorted path list. Workers return their own results. The calling thread writes them.
 - **Memory Mapping**: Large files (>1MB) use mmap for efficient reading
-- **Queue-based Writing**: Separate thread handles file I/O
 
 ### Performance
 
@@ -68,28 +63,12 @@ project_capture/
 1. **Configuration Loading**: Load project settings from config.json
 2. **Pattern Compilation**: Build ignore patterns from gitignore files
 3. **File Discovery**: Walk directory tree, filtering ignored paths
-4. **Parallel Processing**: Submit files to thread pool
-5. **Streaming Output**: Write results via queue to output file
-6. **Statistics Collection**: Track metrics during processing
-
-## Extension Points
-
-### Adding New Output Formats
-
-1. Create new formatter in `formats/` directory
-2. Inherit from `BaseFormatter`
-3. Implement `format()` and `write()` methods
-4. Register in format factory (when implemented)
-
-### Adding File Processors
-
-1. Create processor for specific file types
-2. Register in FileProcessor dispatch table
-3. Handle special processing (e.g., minification, parsing)
+4. **Parallel Processing**: Read files on a pool. `executor.map` yields results in path order.
+5. **Write**: The calling thread writes those results, then records counts.
+6. **Statistics Collection**: Counts are updated on the calling thread after each write.
 
 ## Security Considerations
 
 - **Path Sanitization**: All paths validated before processing
 - **Binary Detection**: Extension and content-based detection
-- **Security Scanning**: Pattern detection for API keys/secrets
 - **Size Limits**: Configurable limits prevent resource exhaustion

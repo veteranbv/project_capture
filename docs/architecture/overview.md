@@ -47,9 +47,8 @@ project_capture/
 
 ### Memory Efficiency
 
-- **Streaming Output**: Files are processed and written incrementally
+- **Ordered output**: File sections follow the sorted path list. Workers return their own results. The calling thread writes them.
 - **Memory Mapping**: Large files (>1MB) use mmap for efficient reading
-- **Queue-based Writing**: Separate thread handles file I/O
 
 ### Performance
 
@@ -68,9 +67,9 @@ project_capture/
 1. **Configuration Loading**: Load project settings from config.json
 2. **Pattern Compilation**: Build ignore patterns from gitignore files
 3. **File Discovery**: Walk directory tree, filtering ignored paths
-4. **Parallel Processing**: Submit files to thread pool
-5. **Streaming Output**: Write results via queue to output file
-6. **Statistics Collection**: Track metrics during processing
+4. **Parallel Processing**: Read files on a pool. `executor.map` yields results in path order.
+5. **Write**: The calling thread writes those results, then records counts.
+6. **Statistics Collection**: Counts are updated on the calling thread after each write.
 
 ## Extension Points
 

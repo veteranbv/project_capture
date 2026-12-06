@@ -54,8 +54,11 @@ class ProjectContentsResult(TypedDict):
     processed: int
     skipped: int
     errors: List[str]
-    statistics: NotRequired[ProjectStatistics]
-    elapsed_time: NotRequired[float]
+    total_lines: int
+    total_size: int
+    file_types: Dict[str, int]
+    elapsed_time: float
+    output_path: str
 
 
 def is_valid_project_config(obj: Any) -> bool:

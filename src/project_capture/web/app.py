@@ -180,6 +180,7 @@ def main() -> None:
     elif action == "Delete" and st.button("Confirm Deletion"):
         delete_configuration(config, config["configurations"].index(selected_config))
         save_config(config)
+        st.session_state.pop("selected_config", None)
         st.success("Configuration deleted!")
         st.rerun()
 

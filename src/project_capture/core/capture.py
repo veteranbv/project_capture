@@ -399,10 +399,17 @@ class StreamingCapture:
         )
 
         output_resolved = self.output_path.resolve()
+
+        def _is_output_file(path: Path) -> bool:
+            try:
+                return path.resolve() == output_resolved
+            except (OSError, RuntimeError):
+                return False
+
         files = [
             path
             for path in self._walk_sorted(combined_patterns)
-            if path.resolve() != output_resolved
+            if not _is_output_file(path)
         ]
         results = self._process_files(files)
 

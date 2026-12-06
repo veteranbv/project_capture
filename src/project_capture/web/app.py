@@ -35,9 +35,7 @@ def main() -> None:
         return
 
     # Get configurations for current directory
-    matching_configs = [
-        c for c in config["configurations"] if c["directory"] == root_directory
-    ]
+    matching_configs = [c for c in config["configurations"] if c["directory"] == root_directory]
 
     # Configuration management
     st.subheader("Configuration Management")
@@ -112,15 +110,15 @@ def main() -> None:
             if ignore_patterns:
                 st.write("Current patterns:")
                 for i, pattern in enumerate(ignore_patterns):
-                    st.text(f"{i+1}. {pattern}")
+                    st.text(f"{i + 1}. {pattern}")
 
             # Add new pattern in the form
             new_pattern = st.text_input("New pattern to add", key="new_pattern")
-            
+
             # Add button to handle adding a pattern when submit is clicked
             if "temp_patterns" not in st.session_state:
                 st.session_state.temp_patterns = ignore_patterns.copy()
-                
+
             # Add a placeholder for managing patterns
             patterns_to_remove = []
             if ignore_patterns:
@@ -128,21 +126,21 @@ def main() -> None:
                 for i, pattern in enumerate(ignore_patterns):
                     if st.checkbox(pattern, key=f"remove_pattern_{i}"):
                         patterns_to_remove.append(i)
-                    
+
             # Submit button for the form
             submit = st.form_submit_button("Save Configuration")
-            
+
             if submit:
                 # Process pattern changes first
                 # Add new pattern if provided
                 updated_patterns = ignore_patterns.copy()
                 if new_pattern and new_pattern not in updated_patterns:
                     updated_patterns.append(new_pattern)
-                
+
                 # Remove selected patterns in reverse order to maintain indices
                 for i in sorted(patterns_to_remove, reverse=True):
                     updated_patterns.pop(i)
-                
+
                 # Create the new configuration
                 new_config = {
                     "project_name": sanitize_filename(project_name),
@@ -162,9 +160,7 @@ def main() -> None:
                     update_configuration(config, index, new_config)
                 else:
                     matching = [
-                        c
-                        for c in config["configurations"]
-                        if c["directory"] == root_directory
+                        c for c in config["configurations"] if c["directory"] == root_directory
                     ]
                     if len(matching) >= MAX_CONFIGS_PER_PROJECT:
                         st.warning(

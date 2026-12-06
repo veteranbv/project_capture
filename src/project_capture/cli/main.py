@@ -2,7 +2,7 @@ import sys
 import time
 from datetime import datetime
 from pathlib import Path
-from typing import Optional, cast
+from typing import cast
 
 from rich.console import Console
 from rich.panel import Panel
@@ -32,8 +32,6 @@ from project_capture.core.utils import (
 # Initialize console and logger
 console = Console()
 logger = configure_logging()
-
-
 
 
 def get_target_directory(config: AppConfig) -> Path:
@@ -130,24 +128,24 @@ def get_user_choice(config_count: int) -> str:
 def display_template_patterns(template_name: str) -> None:
     """
     Display the patterns in the specified template.
-    
+
     Args:
         template_name (str): Name of the template to display
     """
     if template_name not in IGNORE_PATTERN_TEMPLATES:
         console.print(f"[red]Template '{template_name}' not found[/red]")
         return
-        
+
     patterns = IGNORE_PATTERN_TEMPLATES[template_name]
     console.print(f"\n[bold cyan]{template_name}[/bold cyan] ignore patterns:")
-    
+
     for i, pattern in enumerate(patterns, 1):
         console.print(f"{i}. {pattern}")
     console.print()
 
 
 def create_or_edit_configuration(
-    root_directory: Path, existing_config: Optional[ProjectConfig] = None
+    root_directory: Path, existing_config: ProjectConfig | None = None
 ) -> ProjectConfig:
     """
     Create a new configuration or edit an existing one with an improved interface.
@@ -209,7 +207,7 @@ def create_or_edit_configuration(
         "Use parallel processing for faster file processing?",
         default=existing_config.get("use_parallel_processing", True) if existing_config else True,
     )
-    
+
     check_binary_content = Confirm.ask(
         "Check file content to detect binary files? (more accurate but slower)",
         default=existing_config.get("check_binary_content", True) if existing_config else True,
@@ -239,9 +237,7 @@ def create_or_edit_configuration(
         console.print("3. Edit patterns directly")
         console.print("4. Skip configuring ignore patterns\n")
 
-        ignore_choice = Prompt.ask(
-            "Choose an option", choices=["1", "2", "3", "4"], default="3"
-        )
+        ignore_choice = Prompt.ask("Choose an option", choices=["1", "2", "3", "4"], default="3")
 
         # Option 1: Use existing file
         if ignore_choice == "1":
@@ -254,49 +250,47 @@ def create_or_edit_configuration(
                 try:
                     with ignore_file_path.open("r") as f:
                         ignore_patterns = [
-                            line.strip()
-                            for line in f
-                            if line.strip() and not line.startswith("#")
+                            line.strip() for line in f if line.strip() and not line.startswith("#")
                         ]
                     console.print(
                         f"\n[green]Successfully loaded {len(ignore_patterns)} patterns from {ignore_file}[/green]"
                     )
                 except Exception as e:
-                    console.print(f"[red]Error reading file: {str(e)}[/red]")
+                    console.print(f"[red]Error reading file: {e!s}[/red]")
                     console.print("Continuing with existing patterns...")
             else:
                 console.print(f"[red]File not found: {ignore_file}[/red]")
                 console.print("Continuing with existing patterns...")
-                
+
         # Option 2: Use predefined template
         elif ignore_choice == "2":
             console.print("\nAvailable templates:")
             for i, template_name in enumerate(IGNORE_PATTERN_TEMPLATES.keys(), 1):
                 console.print(f"{i}. {template_name}")
-                
+
             template_choices = list(map(str, range(1, len(IGNORE_PATTERN_TEMPLATES) + 1)))
-            template_idx = int(Prompt.ask(
-                "Choose a template", 
-                choices=template_choices,
-                default="1"
-            ))
-            
+            template_idx = int(
+                Prompt.ask("Choose a template", choices=template_choices, default="1")
+            )
+
             template_name = list(IGNORE_PATTERN_TEMPLATES.keys())[template_idx - 1]
             display_template_patterns(template_name)
-            
-            if Confirm.ask(f"Add [cyan]{template_name}[/cyan] patterns to your configuration?", default=True):
+
+            if Confirm.ask(
+                f"Add [cyan]{template_name}[/cyan] patterns to your configuration?", default=True
+            ):
                 # Add template patterns to current patterns, avoiding duplicates
                 new_patterns = IGNORE_PATTERN_TEMPLATES[template_name]
                 for pattern in new_patterns:
                     if pattern not in ignore_patterns:
                         ignore_patterns.append(pattern)
-                console.print(f"[green]Added {template_name} patterns to your configuration[/green]")
+                console.print(
+                    f"[green]Added {template_name} patterns to your configuration[/green]"
+                )
 
         # Option 3: Edit patterns directly
         elif ignore_choice == "3":
-            console.print(
-                "\nIgnore patterns use the same syntax as .gitignore files. For example:"
-            )
+            console.print("\nIgnore patterns use the same syntax as .gitignore files. For example:")
             console.print("  • *.log         - Ignore all log files")
             console.print("  • build/        - Ignore the build directory")
             console.print("  • test_*.py     - Ignore test files")
@@ -344,24 +338,27 @@ def create_or_edit_configuration(
                     console.print("\nAvailable templates:")
                     for i, template_name in enumerate(IGNORE_PATTERN_TEMPLATES.keys(), 1):
                         console.print(f"{i}. {template_name}")
-                        
+
                     template_choices = list(map(str, range(1, len(IGNORE_PATTERN_TEMPLATES) + 1)))
-                    template_idx = int(Prompt.ask(
-                        "Choose a template", 
-                        choices=template_choices,
-                        default="1"
-                    ))
-                    
+                    template_idx = int(
+                        Prompt.ask("Choose a template", choices=template_choices, default="1")
+                    )
+
                     template_name = list(IGNORE_PATTERN_TEMPLATES.keys())[template_idx - 1]
                     display_template_patterns(template_name)
-                    
-                    if Confirm.ask(f"Add [cyan]{template_name}[/cyan] patterns to your configuration?", default=True):
+
+                    if Confirm.ask(
+                        f"Add [cyan]{template_name}[/cyan] patterns to your configuration?",
+                        default=True,
+                    ):
                         # Add template patterns to current patterns, avoiding duplicates
                         new_patterns = IGNORE_PATTERN_TEMPLATES[template_name]
                         for pattern in new_patterns:
                             if pattern not in ignore_patterns:
                                 ignore_patterns.append(pattern)
-                        console.print(f"[green]Added {template_name} patterns to your configuration[/green]")
+                        console.print(
+                            f"[green]Added {template_name} patterns to your configuration[/green]"
+                        )
                 elif action == "5":
                     break
 
@@ -372,23 +369,19 @@ def create_or_edit_configuration(
         "directory": str(root_directory),
         "output_pattern": output_pattern,
         "include_in_prompt": include_in_prompt,
-        
         # Gitignore settings
         "use_local_gitignore": use_local_gitignore,
         "use_project_gitignore": use_project_gitignore,
         "ignore_patterns": ignore_patterns,
-        
         # Performance settings
         "use_parallel_processing": use_parallel_processing,
         "check_binary_content": check_binary_content,
-        
         # Format settings (default to markdown for now)
         "output_format": "markdown",
-        
         # Metadata
         "last_used": datetime.now().strftime("%Y-%m-%d"),
     }
-    
+
     return cast(ProjectConfig, config)
 
 
@@ -424,30 +417,30 @@ def main() -> None:
                 if choice.isdigit() and 1 <= int(choice) <= len(matching_configs):
                     selected_config = matching_configs[int(choice) - 1]
                     break
-                    
+
                 # Edit configuration
-                elif choice == str(len(matching_configs) + 1):  
+                elif choice == str(len(matching_configs) + 1):
                     edit_choice = Prompt.ask(
                         "Enter the ID of the configuration to edit",
                         choices=[str(i) for i in range(1, len(matching_configs) + 1)],
                     )
                     index = int(edit_choice) - 1
-                    
+
                     edited_config = create_or_edit_configuration(
                         root_directory, matching_configs[index]
                     )
-                    
+
                     # Update in the main config
                     config_index = app_config["configurations"].index(matching_configs[index])
                     update_configuration(app_config, config_index, edited_config)
-                    
+
                     matching_configs[index] = edited_config
                     selected_config = edited_config
                     save_config(app_config)
                     break
-                    
+
                 # Delete configuration
-                elif choice == str(len(matching_configs) + 2):  
+                elif choice == str(len(matching_configs) + 2):
                     delete_choice = Prompt.ask(
                         "Enter the ID of the configuration to delete",
                         choices=[str(i) for i in range(1, len(matching_configs) + 1)],
@@ -458,11 +451,11 @@ def main() -> None:
                     delete_configuration(app_config, config_index)
                     matching_configs.pop(index)
                     save_config(app_config)
-                    
+
                     console.print(
                         f"[green]Configuration '{deleted_config['project_name']}' deleted successfully.[/green]"
                     )
-                    
+
                     # If no configs left, create a new one
                     if not matching_configs:
                         console.print(
@@ -475,24 +468,25 @@ def main() -> None:
                         save_config(app_config)
                         break
                     continue
-                    
+
                 # Create new configuration
-                elif choice == str(len(matching_configs) + 3):  
+                elif choice == str(len(matching_configs) + 3):
                     new_config = create_or_edit_configuration(root_directory)
-                    
+
                     if is_duplicate_config(new_config, matching_configs):
                         console.print(
                             "[yellow]A duplicate configuration already exists. Using the existing configuration.[/yellow]"
                         )
                         selected_config = next(
-                            c for c in matching_configs 
+                            c
+                            for c in matching_configs
                             if c["project_name"] == new_config["project_name"]
                         )
                     else:
                         add_configuration(app_config, new_config)
                         matching_configs.append(new_config)
                         selected_config = new_config
-                        
+
                     save_config(app_config)
                     break
             else:
@@ -528,10 +522,9 @@ def main() -> None:
 
         # Calculate output path
         output_path = get_output_path(
-            selected_config["project_name"], 
-            selected_config["output_pattern"]
+            selected_config["project_name"], selected_config["output_pattern"]
         )
-        
+
         # Display start message
         console.print(Panel("Starting project snapshot...", style="cyan", expand=False))
         start_time = time.time()
@@ -544,7 +537,7 @@ def main() -> None:
             transient=True,
         ) as progress:
             progress.add_task(description="Capturing project contents...", total=None)
-            
+
             # Extract all relevant settings from configuration
             result = save_project_contents(
                 root_directory,
@@ -561,11 +554,9 @@ def main() -> None:
 
         # Calculate elapsed time
         elapsed_time = time.time() - start_time
-        
+
         # Success message
-        console.print(
-            Panel("Project snapshot saved successfully!", expand=False, style="green")
-        )
+        console.print(Panel("Project snapshot saved successfully!", expand=False, style="green"))
         console.print(f"\nOutput saved to: [cyan]{output_path}[/cyan]")
 
         # Display summary
@@ -590,9 +581,7 @@ def main() -> None:
                     console.print(f"{i}. [yellow]{error}[/yellow]")
 
         # Clipboard option
-        if Confirm.ask(
-            "Would you like to copy the output path to clipboard?", default=False
-        ):
+        if Confirm.ask("Would you like to copy the output path to clipboard?", default=False):
             if copy_to_clipboard(str(output_path)):
                 console.print("[green]Output path copied to clipboard.[/green]")
             else:
@@ -601,17 +590,15 @@ def main() -> None:
                 )
 
         # Goodbye message
-        console.print(
-            "[bold green]Thank you for using Project Snapshot. Goodbye![/bold green]"
-        )
+        console.print("[bold green]Thank you for using Project Snapshot. Goodbye![/bold green]")
 
     except ProjectSnapshotError as e:
-        logger.error(f"Project snapshot error: {str(e)}")
-        console.print(f"[bold red]Project snapshot error: {str(e)}[/bold red]")
+        logger.error(f"Project snapshot error: {e!s}")
+        console.print(f"[bold red]Project snapshot error: {e!s}[/bold red]")
         sys.exit(1)
     except Exception as e:
         logger.exception("An unexpected error occurred")
-        console.print(f"[bold red]Unexpected error occurred: {str(e)}[/bold red]")
+        console.print(f"[bold red]Unexpected error occurred: {e!s}[/bold red]")
         console.print("[yellow]Please check the log file for details.[/yellow]")
         sys.exit(1)
 

@@ -38,9 +38,7 @@ def load_config(config_file: str = CONFIG_FILE) -> AppConfig:
                 raise ValueError("Invalid configuration structure")
             return cast(AppConfig, loaded)
         except (json.JSONDecodeError, ValueError) as e:
-            logger.error(
-                f"Error loading {config_file}: {e}. Using default configuration."
-            )
+            logger.error(f"Error loading {config_file}: {e}. Using default configuration.")
     return cast(AppConfig, {"configurations": []})
 
 
@@ -67,7 +65,7 @@ def create_default_config(root_directory: str | Path) -> ProjectConfig:
     """
     project_name = Path(root_directory).name
     timestamp = "{time}"
-    
+
     config = {
         "project_name": project_name,
         "directory": str(root_directory),
@@ -78,7 +76,7 @@ def create_default_config(root_directory: str | Path) -> ProjectConfig:
         "ignore_patterns": [],
         "last_used": datetime.now().strftime("%Y-%m-%d"),
     }
-    
+
     if not is_valid_project_config(config):
         raise ProjectSnapshotError("Failed to create valid default configuration")
 
@@ -106,8 +104,7 @@ def add_configuration(app_config: AppConfig, new_config: ProjectConfig) -> None:
         new_config (ProjectConfig): The new configuration to add.
     """
     matching_configs = [
-        c for c in app_config["configurations"] 
-        if c["directory"] == new_config["directory"]
+        c for c in app_config["configurations"] if c["directory"] == new_config["directory"]
     ]
 
     if len(matching_configs) >= MAX_CONFIGS_PER_PROJECT:

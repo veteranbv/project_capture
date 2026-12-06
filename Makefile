@@ -68,8 +68,9 @@ clean: ## Clean up build artifacts and cache files
 
 build: clean ## Build distribution packages
 	$(PYTHON) -m build
-	docs: ## Build documentation
-	cd docs && make clean && make html
+
+docs: ## Build documentation
+	sphinx-build -b html docs docs/_build/html
 
 serve-docs: docs ## Build and serve documentation locally
 	cd docs && python -m http.server --directory _build/html 8000

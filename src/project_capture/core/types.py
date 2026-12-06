@@ -1,5 +1,7 @@
 from enum import Enum, auto
-from typing import Any, Dict, List, Literal, NotRequired, Optional, TypedDict, Union
+from typing import Any, Dict, List, Literal, Optional, TypedDict, TypeGuard
+
+from typing_extensions import NotRequired
 
 
 class OutputFormat(Enum):
@@ -54,11 +56,14 @@ class ProjectContentsResult(TypedDict):
     processed: int
     skipped: int
     errors: List[str]
-    statistics: NotRequired[ProjectStatistics]
-    elapsed_time: NotRequired[float]
+    total_lines: int
+    total_size: int
+    file_types: Dict[str, int]
+    elapsed_time: float
+    output_path: str
 
 
-def is_valid_project_config(obj: Any) -> bool:
+def is_valid_project_config(obj: Any) -> TypeGuard[ProjectConfig]:
     """
     Check if an object is a valid ProjectConfig.
 
@@ -84,19 +89,15 @@ def is_valid_project_config(obj: Any) -> bool:
         and all(isinstance(p, str) for p in obj["ignore_patterns"])
         and "last_used" in obj
         and isinstance(obj["last_used"], str)
+        and "use_local_gitignore" in obj
+        and isinstance(obj["use_local_gitignore"], bool)
+        and "use_project_gitignore" in obj
+        and isinstance(obj["use_project_gitignore"], bool)
     )
-    
+
     if not required_valid:
         return False
-    
-    # Gitignore settings - added in newer versions but might not be in older configs
-    if "use_local_gitignore" in obj and not isinstance(obj["use_local_gitignore"], bool):
-        return False
-        
-    if "use_project_gitignore" in obj and not isinstance(obj["use_project_gitignore"], bool):
-        return False
-    
-    # Optional fields validation
+
     if "output_format" in obj and obj["output_format"] not in ("markdown", "html", "json", "text"):
         return False
         

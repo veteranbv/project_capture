@@ -6,7 +6,6 @@ API Reference
    
    core
    config
-   formats
    cli
    web
 

@@ -1,5 +1,5 @@
 from enum import Enum, auto
-from typing import Any, Dict, List, Literal, NotRequired, Optional, TypedDict, Union
+from typing import Any, Dict, List, Literal, NotRequired, Optional, TypedDict, TypeGuard, Union
 
 
 class OutputFormat(Enum):
@@ -58,7 +58,7 @@ class ProjectContentsResult(TypedDict):
     elapsed_time: NotRequired[float]
 
 
-def is_valid_project_config(obj: Any) -> bool:
+def is_valid_project_config(obj: Any) -> TypeGuard[ProjectConfig]:
     """
     Check if an object is a valid ProjectConfig.
 

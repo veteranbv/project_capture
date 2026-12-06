@@ -10,12 +10,12 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Callable, Dict, Iterator, List, Optional, Set, Tuple, TextIO
+from typing import Any, Callable, Dict, Iterator, List, Optional, Set, Tuple, TextIO
 import tempfile
 import queue
 import threading
 
-import pathspec  # type: ignore
+import pathspec
 
 from project_capture.core.constants import BINARY_EXTENSIONS, LANGUAGE_MAP
 from project_capture.core.exceptions import ProjectSnapshotError
@@ -380,7 +380,7 @@ class StreamingCapture:
         additional_patterns: Optional[List[str]] = None,
         use_local_gitignore: bool = True,
         use_project_gitignore: bool = True,
-    ) -> Dict[str, any]:
+    ) -> Dict[str, Any]:
         """
         Capture project with streaming output.
         """
@@ -504,7 +504,7 @@ def save_project_contents(
     max_workers: Optional[int] = None,
     check_binary_content: bool = True,
     progress_callback: Optional[Callable[[int, int], None]] = None,
-) -> Dict[str, any]:
+) -> Dict[str, Any]:
     """
     Enhanced version of save_project_contents with streaming and better error handling.
     

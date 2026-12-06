@@ -14,13 +14,14 @@ from project_capture.core.config import (
     save_config,
     update_configuration,
 )
-from project_capture.core.types import ProjectConfig, is_valid_project_config
+from project_capture.core.exceptions import ProjectSnapshotError
+from project_capture.core.types import is_valid_project_config
 from project_capture.core.utils import configure_logging, copy_to_clipboard, sanitize_filename
 
 logger = configure_logging()
 
 
-def main():
+def main() -> None:
     st.set_page_config(page_title="Project Snapshot", layout="wide")
     st.title("Project Snapshot")
 
@@ -35,9 +36,7 @@ def main():
 
     # Get configurations for current directory
     matching_configs = [
-        cast(ProjectConfig, c)
-        for c in config["configurations"]  # type: ignore
-        if c["directory"] == root_directory
+        c for c in config["configurations"] if c["directory"] == root_directory
     ]
 
     # Configuration management
@@ -49,13 +48,17 @@ def main():
         if matching_configs:
             config_names = [c["project_name"] for c in matching_configs]
             config_names.append("Create New")
-            selected_name = st.selectbox(
-                "Select Configuration",
-                options=config_names,
-                index=0
+            selected_index = (
+                0
                 if "selected_config" not in st.session_state
-                else config_names.index(
-                    st.session_state.selected_config["project_name"]  # type: ignore
+                else config_names.index(st.session_state.selected_config["project_name"])
+            )
+            selected_name = cast(
+                str,
+                st.selectbox(
+                    "Select Configuration",
+                    options=config_names,
+                    index=selected_index,
                 ),
             )
 
@@ -66,7 +69,7 @@ def main():
                 selected_config = next(
                     c for c in matching_configs if c["project_name"] == selected_name
                 )
-                action = st.radio("Action", ["Use", "Edit", "Delete"], horizontal=True)
+                action = cast(str, st.radio("Action", ["Use", "Edit", "Delete"], horizontal=True))
         else:
             st.info("No configurations found for this directory")
             action = "Create"
@@ -79,31 +82,31 @@ def main():
 
             project_name = st.text_input(
                 "Project Name",
-                value=selected_config["project_name"],  # type: ignore
+                value=selected_config["project_name"],
             )
             output_pattern = st.text_input(
                 "Output Pattern",
-                value=selected_config["output_pattern"],  # type: ignore
+                value=selected_config["output_pattern"],
             )
             include_in_prompt = st.checkbox(
                 "Include in AI prompt",
-                value=selected_config["include_in_prompt"],  # type: ignore
+                value=selected_config["include_in_prompt"],
             )
 
             # Gitignore settings
             st.subheader("Gitignore Settings")
             use_local_gitignore = st.checkbox(
                 "Use local .gitignore patterns (from current directory)",
-                value=selected_config.get("use_local_gitignore", True),  # type: ignore
+                value=selected_config.get("use_local_gitignore", True),
             )
             use_project_gitignore = st.checkbox(
                 "Use project .gitignore patterns (from target directory)",
-                value=selected_config.get("use_project_gitignore", True),  # type: ignore
+                value=selected_config.get("use_project_gitignore", True),
             )
 
             # Ignore patterns management
             st.subheader("Custom Ignore Patterns")
-            ignore_patterns = selected_config.get("ignore_patterns", [])  # type: ignore
+            ignore_patterns = selected_config.get("ignore_patterns", [])
 
             # Display current patterns
             if ignore_patterns:
@@ -141,7 +144,7 @@ def main():
                     updated_patterns.pop(i)
                 
                 # Create the new configuration
-                new_config = {  # type: ignore
+                new_config = {
                     "project_name": sanitize_filename(project_name),
                     "directory": root_directory,
                     "output_pattern": output_pattern,
@@ -151,8 +154,8 @@ def main():
                     "ignore_patterns": updated_patterns,
                     "last_used": datetime.now().strftime("%Y-%m-%d"),
                 }
-                assert is_valid_project_config(new_config)
-                new_config = cast(ProjectConfig, new_config)
+                if not is_valid_project_config(new_config):
+                    raise ProjectSnapshotError("Configuration is not valid")
 
                 if action == "Edit":
                     index = config["configurations"].index(selected_config)
@@ -174,12 +177,11 @@ def main():
                 st.session_state.selected_config = new_config
                 st.rerun()
 
-    elif action == "Delete":
-        if st.button("Confirm Deletion"):
-            delete_configuration(config, config["configurations"].index(selected_config))
-            save_config(config)
-            st.success("Configuration deleted!")
-            st.rerun()
+    elif action == "Delete" and st.button("Confirm Deletion"):
+        delete_configuration(config, config["configurations"].index(selected_config))
+        save_config(config)
+        st.success("Configuration deleted!")
+        st.rerun()
 
     # Main content area
     st.header("Generate Project Snapshot")
@@ -255,7 +257,7 @@ def main():
                     st.info("Path copied to clipboard!")
 
             except Exception as e:
-                st.error(f"Error generating snapshot: {str(e)}")
+                st.error(f"Error generating snapshot: {e!s}")
                 logger.exception("Error in snapshot generation")
 
 

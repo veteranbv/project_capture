@@ -21,7 +21,7 @@ from project_capture.core.config import (
 )
 from project_capture.core.constants import IGNORE_PATTERN_TEMPLATES
 from project_capture.core.exceptions import ProjectSnapshotError
-from project_capture.core.types import ProjectConfig
+from project_capture.core.types import AppConfig, ProjectConfig
 from project_capture.core.utils import (
     configure_logging,
     copy_to_clipboard,
@@ -36,12 +36,12 @@ logger = configure_logging()
 
 
 
-def get_target_directory(config: dict) -> Path:
+def get_target_directory(config: AppConfig) -> Path:
     """
     Prompt user for the target directory, defaulting to Yes for updates.
 
     Args:
-        config (dict): The current configuration.
+        config: The current configuration.
 
     Returns:
         Path: The selected target directory.
@@ -392,7 +392,7 @@ def create_or_edit_configuration(
     return cast(ProjectConfig, config)
 
 
-def main():
+def main() -> None:
     try:
         # Load app configuration
         app_config = load_config()
@@ -433,9 +433,9 @@ def main():
                     )
                     index = int(edit_choice) - 1
                     
-                    # Cast to ProjectConfig for type safety
-                    config_to_edit = cast(ProjectConfig, matching_configs[index])
-                    edited_config = create_or_edit_configuration(root_directory, config_to_edit)
+                    edited_config = create_or_edit_configuration(
+                        root_directory, matching_configs[index]
+                    )
                     
                     # Update in the main config
                     config_index = app_config["configurations"].index(matching_configs[index])

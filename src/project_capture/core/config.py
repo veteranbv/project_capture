@@ -81,8 +81,8 @@ def create_default_config(root_directory: str | Path) -> ProjectConfig:
     
     if not is_valid_project_config(config):
         raise ProjectSnapshotError("Failed to create valid default configuration")
-    
-    return cast(ProjectConfig, config)
+
+    return config
 
 
 def is_duplicate_config(new_config: ProjectConfig, existing_configs: list[ProjectConfig]) -> bool:

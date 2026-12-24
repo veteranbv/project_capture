@@ -26,7 +26,11 @@ def main() -> None:
     st.title("Project Snapshot")
 
     # Load configuration
-    config = load_config()
+    try:
+        config = load_config()
+    except ProjectSnapshotError as e:
+        st.error(str(e))
+        return
 
     # Directory selection
     root_directory = st.text_input("Project Directory", value=str(Path.cwd()))

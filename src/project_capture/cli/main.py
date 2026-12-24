@@ -473,15 +473,14 @@ def main() -> None:
                 elif choice == str(len(matching_configs) + 3):
                     new_config = create_or_edit_configuration(root_directory)
 
-                    if is_duplicate_config(new_config, matching_configs):
+                    duplicate = next(
+                        (c for c in matching_configs if is_duplicate_config(new_config, [c])), None
+                    )
+                    if duplicate:
                         console.print(
                             "[yellow]A duplicate configuration already exists. Using the existing configuration.[/yellow]"
                         )
-                        selected_config = next(
-                            c
-                            for c in matching_configs
-                            if c["project_name"] == new_config["project_name"]
-                        )
+                        selected_config = duplicate
                     else:
                         add_configuration(app_config, new_config)
                         matching_configs.append(new_config)

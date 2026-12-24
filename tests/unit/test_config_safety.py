@@ -91,7 +91,7 @@ def test_command_line_stops_before_the_first_question(folder, answers, capsys):
     answers()
 
     with pytest.raises(SystemExit) as stopped:
-        main()
+        main([])
 
     assert stopped.value.code == 1
     assert "It was not changed" in " ".join(capsys.readouterr().out.split())
@@ -184,7 +184,7 @@ def test_new_ignore_patterns_are_saved_and_used(folder, answers):
     # Keep the folder, create new, keep all defaults, add the pattern *.log, done, no copy
     answers("n", "4", *["y"] * 8, "3", "1", "*.log", "5", "n")
 
-    main()
+    main([])
 
     assert [c["ignore_patterns"] for c in _saved(folder)] == [[], ["*.log"]]
     text = _snapshots(folder)[0].read_text()
@@ -199,7 +199,7 @@ def test_a_real_duplicate_runs_the_configuration_it_equals(folder, answers):
     save_config({"configurations": [other, same], "last_directory": str(folder)})
     answers("n", "5", *["y"] * 7, "n", "n")
 
-    main()
+    main([])
 
     assert len(_saved(folder)) == 2
     assert [path.name.split("-")[0] for path in _snapshots(folder)] == [f"{name}_contents"]

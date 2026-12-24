@@ -1,3 +1,5 @@
+import argparse
+import logging
 import sys
 import time
 from datetime import datetime
@@ -5,14 +7,17 @@ from pathlib import Path
 from typing import cast
 
 from rich.console import Console
+from rich.markup import escape
 from rich.panel import Panel
 from rich.progress import Progress, SpinnerColumn, TextColumn, TimeElapsedColumn
 from rich.prompt import Confirm, Prompt
 from rich.table import Table
 
+from project_capture import __version__
 from project_capture.core.capture import save_project_contents
 from project_capture.core.config import (
     add_configuration,
+    configurations_of,
     delete_configuration,
     is_duplicate_config,
     load_config,
@@ -25,13 +30,14 @@ from project_capture.core.types import AppConfig, ProjectConfig
 from project_capture.core.utils import (
     configure_logging,
     copy_to_clipboard,
+    full_path,
     get_output_path,
     sanitize_filename,
 )
 
 # Initialize console and logger
 console = Console()
-logger = configure_logging()
+logger = logging.getLogger("snapshot")
 
 
 def get_target_directory(config: AppConfig) -> Path:
@@ -44,16 +50,19 @@ def get_target_directory(config: AppConfig) -> Path:
     Returns:
         Path: The selected target directory.
     """
-    current_directory = config.get("last_directory", str(Path.cwd()))
-    console.print(Panel(f"Current target directory: [cyan]{current_directory}[/cyan]"))
-    if Confirm.ask("Would you like to update the target directory?", default=True):
-        while True:
-            new_directory = Prompt.ask("Enter new target directory")
-            if Path(new_directory).is_dir():
-                return Path(new_directory)
-            else:
-                console.print("[red]Invalid directory. Please try again.[/red]")
-    return Path(current_directory)
+    current_directory = full_path(config.get("last_directory", "."))
+    shown = escape(str(current_directory))
+    if current_directory.is_dir():
+        console.print(Panel(f"Current target directory: [cyan]{shown}[/cyan]"))
+        if not Confirm.ask("Would you like to update the target directory?", default=True):
+            return current_directory
+    else:
+        console.print(f"[yellow]The last target directory is gone: {shown}[/yellow]")
+    while True:
+        new_directory = full_path(Prompt.ask("Enter new target directory"))
+        if new_directory.is_dir():
+            return new_directory
+        console.print("[red]Invalid directory. Please try again.[/red]")
 
 
 def display_configurations(configurations: list) -> None:
@@ -73,9 +82,9 @@ def display_configurations(configurations: list) -> None:
     for idx, config in enumerate(configurations, start=1):
         table.add_row(
             str(idx),
-            config["project_name"],
-            config["last_used"],
-            config["output_pattern"],
+            escape(config["project_name"]),
+            escape(config["last_used"]),
+            escape(config["output_pattern"]),
             "Yes" if config["include_in_prompt"] else "No",
         )
 
@@ -140,7 +149,7 @@ def display_template_patterns(template_name: str) -> None:
     console.print(f"\n[bold cyan]{template_name}[/bold cyan] ignore patterns:")
 
     for i, pattern in enumerate(patterns, 1):
-        console.print(f"{i}. {pattern}")
+        console.print(f"{i}. {escape(pattern)}")
     console.print()
 
 
@@ -168,7 +177,7 @@ def create_or_edit_configuration(
 
     # Project name
     console.print(Panel("Configure Project", style="cyan"))
-    if Confirm.ask(f"Use '[cyan]{project_name}[/cyan]' as the project name?"):
+    if Confirm.ask(f"Use '[cyan]{escape(project_name)}[/cyan]' as the project name?"):
         project_name = project_name
     else:
         project_name = Prompt.ask("Enter project name", default=project_name)
@@ -176,7 +185,9 @@ def create_or_edit_configuration(
 
     # Output filename pattern
     while True:
-        if Confirm.ask(f"Use '[cyan]{default_filename}[/cyan]' as the output filename pattern?"):
+        if Confirm.ask(
+            f"Use '[cyan]{escape(default_filename)}[/cyan]' as the output filename pattern?"
+        ):
             output_pattern = default_filename
         else:
             output_pattern = Prompt.ask(
@@ -188,12 +199,10 @@ def create_or_edit_configuration(
 
         try:
             # Test if the pattern is valid
-            output_pattern.format(time="test")
+            get_output_path(project_name, output_pattern)
             break
-        except KeyError:
-            console.print(
-                "[red]Invalid filename pattern. Please use only '{time}' as a placeholder.[/red]"
-            )
+        except ProjectSnapshotError as e:
+            console.print(f"[red]{escape(str(e))}[/red]")
 
     # AI prompt inclusion
     include_in_prompt = Confirm.ask(
@@ -248,18 +257,21 @@ def create_or_edit_configuration(
 
             if ignore_file_path.exists() and ignore_file_path.is_file():
                 try:
-                    with ignore_file_path.open("r") as f:
-                        ignore_patterns = [
-                            line.strip() for line in f if line.strip() and not line.startswith("#")
-                        ]
+                    # Lines end as in git: one carriage return at most, and spaces can count
+                    lines = ignore_file_path.read_bytes().decode("utf-8-sig").split("\n")
+                    ignore_patterns = [
+                        line.removesuffix("\r")
+                        for line in lines
+                        if line.strip() and not line.startswith("#")
+                    ]
                     console.print(
-                        f"\n[green]Successfully loaded {len(ignore_patterns)} patterns from {ignore_file}[/green]"
+                        f"\n[green]Successfully loaded {len(ignore_patterns)} patterns from {escape(ignore_file)}[/green]"
                     )
                 except Exception as e:
-                    console.print(f"[red]Error reading file: {e!s}[/red]")
+                    console.print(f"[red]Error reading file: {escape(str(e))}[/red]")
                     console.print("Continuing with existing patterns...")
             else:
-                console.print(f"[red]File not found: {ignore_file}[/red]")
+                console.print(f"[red]File not found: {escape(ignore_file)}[/red]")
                 console.print("Continuing with existing patterns...")
 
         # Option 2: Use predefined template
@@ -302,7 +314,7 @@ def create_or_edit_configuration(
                 console.print("\nCurrent ignore patterns:")
                 if ignore_patterns:
                     for i, pattern in enumerate(ignore_patterns, 1):
-                        console.print(f"{i}. {pattern}")
+                        console.print(f"{i}. {escape(pattern)}")
                 else:
                     console.print("[yellow]No custom ignore patterns defined.[/yellow]")
 
@@ -385,8 +397,24 @@ def create_or_edit_configuration(
     return cast(ProjectConfig, config)
 
 
-def main() -> None:
+def main(args: list[str] | None = None) -> None:
+    """
+    Run the tool, which asks for everything it needs.
+
+    Args:
+        args: The command line options. Defaults to those the program was started with.
+    """
+    parser = argparse.ArgumentParser(
+        prog="project-capture",
+        description="Save the contents of a project in one file for an AI. The tool asks for the "
+        "project folder and the settings, and keeps them in config.json in the current folder.",
+    )
+    parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
+    parser.parse_args(args)
+
     try:
+        configure_logging()
+
         # Load app configuration
         app_config = load_config()
 
@@ -403,9 +431,7 @@ def main() -> None:
         app_config["last_directory"] = str(root_directory)
 
         # Find configurations matching the current directory
-        matching_configs = [
-            c for c in app_config["configurations"] if c["directory"] == str(root_directory)
-        ]
+        matching_configs = configurations_of(app_config, root_directory)
 
         # Configuration selection/creation loop
         while True:
@@ -453,7 +479,7 @@ def main() -> None:
                     save_config(app_config)
 
                     console.print(
-                        f"[green]Configuration '{deleted_config['project_name']}' deleted successfully.[/green]"
+                        f"[green]Configuration '{escape(deleted_config['project_name'])}' deleted successfully.[/green]"
                     )
 
                     # If no configs left, create a new one
@@ -509,8 +535,8 @@ def main() -> None:
         # Display selected configuration
         console.print(
             Panel(
-                f"Configuration: [cyan]{selected_config['project_name']}[/cyan]\n"
-                f"Output pattern: [cyan]{selected_config['output_pattern']}[/cyan]\n"
+                f"Configuration: [cyan]{escape(selected_config['project_name'])}[/cyan]\n"
+                f"Output pattern: [cyan]{escape(selected_config['output_pattern'])}[/cyan]\n"
                 f"Include in AI prompt: {'[green]Yes[/green]' if selected_config['include_in_prompt'] else '[red]No[/red]'}\n"
                 f"Parallel processing: {'[green]Yes[/green]' if selected_config.get('use_parallel_processing', True) else '[red]No[/red]'}\n"
                 f"Binary content detection: {'[green]Yes[/green]' if selected_config.get('check_binary_content', True) else '[red]No[/red]'}",
@@ -556,7 +582,7 @@ def main() -> None:
 
         # Success message
         console.print(Panel("Project snapshot saved successfully!", expand=False, style="green"))
-        console.print(f"\nOutput saved to: [cyan]{output_path}[/cyan]")
+        console.print(f"\nOutput saved to: [cyan]{escape(str(output_path))}[/cyan]", soft_wrap=True)
 
         # Display summary
         console.print(
@@ -577,7 +603,7 @@ def main() -> None:
             )
             if Confirm.ask("Would you like to see the errors?", default=False):
                 for i, error in enumerate(result["errors"], 1):
-                    console.print(f"{i}. [yellow]{error}[/yellow]")
+                    console.print(f"{i}. [yellow]{escape(error)}[/yellow]")
 
         # Clipboard option
         if Confirm.ask("Would you like to copy the output path to clipboard?", default=False):
@@ -591,13 +617,16 @@ def main() -> None:
         # Goodbye message
         console.print("[bold green]Thank you for using Project Snapshot. Goodbye![/bold green]")
 
+    except KeyboardInterrupt:
+        console.print("\n[yellow]Stopped.[/yellow]")
+        sys.exit(130)
     except ProjectSnapshotError as e:
         logger.error(f"Project snapshot error: {e!s}")
-        console.print(f"[bold red]Project snapshot error: {e!s}[/bold red]")
+        console.print(f"[bold red]Project snapshot error: {escape(str(e))}[/bold red]")
         sys.exit(1)
     except Exception as e:
         logger.exception("An unexpected error occurred")
-        console.print(f"[bold red]Unexpected error occurred: {e!s}[/bold red]")
+        console.print(f"[bold red]Unexpected error occurred: {escape(str(e))}[/bold red]")
         console.print("[yellow]Please check the log file for details.[/yellow]")
         sys.exit(1)
 

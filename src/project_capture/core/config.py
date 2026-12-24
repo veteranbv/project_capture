@@ -13,6 +13,7 @@ from project_capture.core.types import (
     is_valid_app_config,
     is_valid_project_config,
 )
+from project_capture.core.utils import full_path
 
 logger = logging.getLogger("snapshot")
 
@@ -112,11 +113,17 @@ def create_default_config(root_directory: str | Path) -> ProjectConfig:
     return config
 
 
+def configurations_of(config: AppConfig, folder: str | Path) -> list[ProjectConfig]:
+    """The configurations of a folder. Older versions saved it as it was typed, such as "."."""
+    return [c for c in config["configurations"] if full_path(c["directory"]) == full_path(folder)]
+
+
 def is_duplicate_config(new_config: ProjectConfig, existing_configs: list[ProjectConfig]) -> bool:
     """Whether one of the existing configurations has all the same settings. The date is not one."""
 
     def settings(config: ProjectConfig) -> dict[str, object]:
-        return {**OPTIONAL_SETTINGS, **config, "last_used": None}
+        folder = full_path(config["directory"])
+        return {**OPTIONAL_SETTINGS, **config, "directory": folder, "last_used": None}
 
     return any(settings(config) == settings(new_config) for config in existing_configs)
 
@@ -129,9 +136,7 @@ def add_configuration(app_config: AppConfig, new_config: ProjectConfig) -> None:
         app_config (AppConfig): The application configuration.
         new_config (ProjectConfig): The new configuration to add.
     """
-    matching_configs = [
-        c for c in app_config["configurations"] if c["directory"] == new_config["directory"]
-    ]
+    matching_configs = configurations_of(app_config, new_config["directory"])
 
     if len(matching_configs) >= MAX_CONFIGS_PER_PROJECT:
         # Remove the oldest configuration for this project

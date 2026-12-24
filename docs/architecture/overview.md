@@ -25,7 +25,7 @@ project_capture/
 
 - **StreamingCapture**: Main class that orchestrates the capture process
 - **FileProcessor**: Handles individual file processing
-- **PatternMatcher**: Manages gitignore patterns with caching
+- **PatternMatcher**: Applies the patterns of a `.gitignore` file to its folder the way git does
 - Uses threading for parallel processing
 - Implements streaming output to handle large projects efficiently
 
@@ -49,7 +49,7 @@ project_capture/
 ### Performance
 
 - **Parallel Processing**: ThreadPoolExecutor for concurrent file processing
-- **Pattern Caching**: Gitignore patterns cached per directory
+- **Ignored Folders**: Never entered, so a large ignored folder costs nothing
 - **Sorted Output**: Deterministic file ordering for consistency
 
 ### Error Handling

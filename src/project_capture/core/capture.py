@@ -12,12 +12,12 @@ import re
 import stat
 import tempfile
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager, suppress
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, TextIO, cast
+from typing import TextIO, cast
 
 import pathspec
 
@@ -112,47 +112,67 @@ def atomic_write(target_path: Path, mode: str = "w", encoding: str = "utf-8") ->
 
 
 class PatternMatcher:
-    """Efficient pattern matching with caching."""
+    """Ignore patterns, applied as git does to a folder and everything below it."""
 
-    def __init__(self) -> None:
-        self._cache: dict[Path, pathspec.PathSpec] = {}
+    # Comes after every pattern and every path. So a pattern only matches a whole path and not a
+    # folder above it, and pathspec does not drop white space at the end. No file name contains it.
+    END = "\0"
 
-    def load_gitignore(self, directory: Path) -> pathspec.PathSpec:
-        """Load and cache gitignore patterns from a directory."""
-        if directory in self._cache:
-            return self._cache[directory]
+    def __init__(self, lines: Iterable[str], folder: Path) -> None:
+        self.folder = folder
+        self.invalid: list[str] = []
+        self._patterns: list[tuple[pathspec.Pattern, bool]] = []
 
-        gitignore_path = directory / ".gitignore"
-        patterns = []
-
-        if gitignore_path.exists():
+        for line in lines:
+            # A backslash belongs to the character after it. Spaces at the end need one to count.
+            parts = re.findall(r"\\?.", line)
+            while parts[-1:] == [" "]:
+                parts.pop()
+            # A slash at the end limits the pattern to folders
+            folders_only = parts[-1:] == ["/"]
+            if folders_only:
+                parts.pop()
+            # Old versions of pathspec drop white space at the start as well
+            if parts and parts[0].isspace():
+                parts[0] = "\\" + parts[0]
+            pattern = "".join(parts)
+            # Everything below a folder. With END after it, "/**" would stop at the first level.
+            if pattern.endswith("/**"):
+                pattern += "/*"
+            # A backslash with nothing after it is an error, and must not take END instead
+            if parts[-1:] != ["\\"]:
+                pattern += self.END
             try:
-                with gitignore_path.open("r", encoding="utf-8") as f:
-                    for line in f:
-                        line = line.strip()
-                        if line and not line.startswith("#"):
-                            patterns.append(line)
-            except OSError as e:
-                logger.warning(f"Error reading {gitignore_path}: {e}")
+                compiled = pathspec.GitIgnoreSpec.from_lines([pattern]).patterns
+            except (ValueError, re.error):
+                self.invalid.append(line)
+                continue
+            self._patterns.extend((each, folders_only) for each in compiled)
 
-        spec = pathspec.PathSpec.from_lines("gitwildmatch", patterns)
-        self._cache[directory] = spec
-        return spec
+    @classmethod
+    def from_file(cls, path: Path, folder: Path) -> "PatternMatcher":
+        """Read a .gitignore file. A line that is no valid pattern has no effect, as in git."""
+        text = ""
+        try:
+            if path.is_file():  # Reading a pipe waits forever
+                # Skips a byte order mark, and reads names that are not UTF-8 like os.walk does
+                text = path.read_bytes().decode("utf-8-sig", errors="surrogateescape")
+        except OSError as e:
+            logger.warning(f"Error reading {path}: {e}")
 
-    def combine_patterns(
-        self, patterns: list[pathspec.PathSpec], additional: list[str] | None = None
-    ) -> pathspec.PathSpec:
-        """Combine multiple pattern specs into one."""
-        all_patterns: list[Any] = []
+        # Only one carriage return belongs to the line end: "Icon\r\r\n" means the file "Icon\r"
+        matcher = cls([line.removesuffix("\r") for line in text.split("\n")], folder)
+        for line in matcher.invalid:
+            logger.warning(f"Invalid pattern in {path}: {line!r}")
+        return matcher
 
-        for spec in patterns:
-            all_patterns.extend(spec.patterns)
-
-        if additional:
-            custom_spec = pathspec.PathSpec.from_lines("gitwildmatch", additional)
-            all_patterns.extend(custom_spec.patterns)
-
-        return pathspec.PathSpec(all_patterns)
+    def ignores(self, path: Path, is_folder: bool) -> bool | None:
+        """What the last pattern that matches the path says, or None if there is none."""
+        name = path.relative_to(self.folder).as_posix() + self.END
+        for pattern, folders_only in reversed(self._patterns):
+            if (is_folder or not folders_only) and pattern.match_file(name):
+                return pattern.include
+        return None
 
 
 class FileProcessor:
@@ -258,23 +278,23 @@ class StreamingCapture:
         self.progress_callback = progress_callback
 
         self.stats = CaptureStatistics()
-        self.pattern_matcher = PatternMatcher()
         self.file_processor = FileProcessor(check_binary_content=check_binary_content)
 
-    def _should_ignore(self, path: Path, patterns: pathspec.PathSpec) -> bool:
-        """Check if a path should be ignored."""
+    def _should_ignore(self, path: Path, is_folder: bool, matchers: list[PatternMatcher]) -> bool:
+        """Check if a path should be ignored. The last matcher that knows the path decides."""
         if path.name in VERSION_CONTROL_NAMES:
             return True
-        try:
-            rel_path = path.relative_to(self.root_directory)
-            return patterns.match_file(str(rel_path))
-        except ValueError:
-            return False
+        verdicts = (matcher.ignores(path, is_folder) for matcher in reversed(matchers))
+        return next((verdict for verdict in verdicts if verdict is not None), False)
 
-    def _walk_sorted(self, patterns: pathspec.PathSpec) -> Iterator[Path]:
+    def _walk_sorted(
+        self, local: list[PatternMatcher], entered: PatternMatcher, use_project_gitignore: bool
+    ) -> Iterator[Path]:
         """Walk directory tree yielding files in sorted order."""
         # Collect all files first for consistent ordering
         all_files = []
+        # The .gitignore files that hold in a folder: its own comes after those of the folders above
+        matchers_for = {self.root_directory: local}
 
         def unreadable(error: OSError) -> None:
             self.stats.errors.append(f"{error.filename}: {error}")
@@ -282,16 +302,25 @@ class StreamingCapture:
 
         for dirpath, dirnames, filenames in os.walk(self.root_directory, onerror=unreadable):
             current_dir = Path(dirpath)
+            matchers = matchers_for.pop(current_dir)
+            if use_project_gitignore and ".gitignore" in filenames:
+                ignore_file = current_dir / ".gitignore"
+                # Git does not follow links to ignore files. This tool always did at the top.
+                if current_dir == self.root_directory or not ignore_file.is_symlink():
+                    matchers = [*matchers, PatternMatcher.from_file(ignore_file, current_dir)]
 
             # Filter directories
             dirnames[:] = sorted(
-                [d for d in dirnames if not self._should_ignore(current_dir / d, patterns)]
+                d
+                for d in dirnames
+                if not self._should_ignore(current_dir / d, True, [*matchers, entered])
             )
+            matchers_for.update((current_dir / d, matchers) for d in dirnames)
 
             # Collect non-ignored files
             for filename in filenames:
                 file_path = current_dir / filename
-                if not self._should_ignore(file_path, patterns):
+                if not self._should_ignore(file_path, False, [*matchers, entered]):
                     all_files.append(file_path)
 
         # Sort by relative path for consistent output
@@ -409,17 +438,13 @@ class StreamingCapture:
 
         logger.info(f"Starting capture of: {self.root_directory}")
 
-        pattern_specs = []
+        entered = PatternMatcher(additional_patterns or [], self.root_directory)
+        if entered.invalid:
+            raise ProjectSnapshotError(f"Invalid ignore pattern: {', '.join(entered.invalid)}")
 
+        local = []
         if use_local_gitignore:
-            pattern_specs.append(self.pattern_matcher.load_gitignore(Path.cwd()))
-
-        if use_project_gitignore:
-            pattern_specs.append(self.pattern_matcher.load_gitignore(self.root_directory))
-
-        combined_patterns = self.pattern_matcher.combine_patterns(
-            pattern_specs, additional_patterns
-        )
+            local.append(PatternMatcher.from_file(Path.cwd() / ".gitignore", self.root_directory))
 
         output_resolved = self.output_path.resolve()
 
@@ -429,7 +454,8 @@ class StreamingCapture:
             except (OSError, RuntimeError):
                 return False
 
-        files = [path for path in self._walk_sorted(combined_patterns) if not _is_output_file(path)]
+        found = self._walk_sorted(local, entered, use_project_gitignore)
+        files = [path for path in found if not _is_output_file(path)]
         results = [result for result in self._process_files(files) if not result.own]
 
         with atomic_write(self.output_path) as output:

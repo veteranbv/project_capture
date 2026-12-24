@@ -212,7 +212,7 @@ The tool provides flexible ways to control which files are included in your snap
 
 1. Gitignore Integration:
    - Automatically respects local `.gitignore` (from current directory)
-   - Automatically respects project `.gitignore` (from target directory)
+   - Automatically respects project `.gitignore` files (from the target directory and its subfolders)
    - Each can be enabled/disabled per configuration
 
 2. Custom Patterns:

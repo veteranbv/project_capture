@@ -16,7 +16,7 @@ Project Snapshot is a powerful and user-friendly tool designed to capture the es
 - 📄 File Contents: Captures the contents of all relevant project files
 - 🔧 Configurable: Easily customizable output and project names
 - 💾 Persistent Configuration: Saves your preferences for future use
-- 🚀 Performance: 
+- 🚀 Performance:
   - Parallel processing for significantly faster snapshots
   - Memory mapping for efficient handling of large files
   - Smart binary file detection through both extension and content analysis

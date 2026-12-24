@@ -69,14 +69,14 @@ Programmatic Usage
 
     from pathlib import Path
     from project_capture import capture_project_contents
-    
+
     result = capture_project_contents(
         root_directory=Path("."),
         output_filename=Path("output/snapshot.md"),
         project_name="My Project",
         include_in_prompt=False,
     )
-    
+
     print(f"Captured {result['processed']} files")
     print(f"Output: {result['output_path']}")
 

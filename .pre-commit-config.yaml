@@ -1,7 +1,11 @@
 # See https://pre-commit.com for more information
+
+# These files are copies. They are changed at their source.
+exclude: ^\.github/scripts/
+
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
-    rev: v4.5.0
+    rev: v6.0.0
     hooks:
       - id: trailing-whitespace
       - id: end-of-file-fixer
@@ -18,32 +22,32 @@ repos:
         args: ['--pytest-test-first']
 
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.2.1
+    rev: v0.17.8
     hooks:
-      - id: ruff
+      - id: ruff-check
         args: [--fix]
       - id: ruff-format
 
   - repo: https://github.com/pre-commit/mirrors-mypy
-    rev: v1.8.0
+    rev: v2.5.0
     hooks:
       - id: mypy
         additional_dependencies:
-          - types-requests
-          - types-PyYAML
+          - pathspec
+          - rich
         args: [--config-file=pyproject.toml]
         pass_filenames: false
         entry: mypy src
 
   - repo: https://github.com/PyCQA/bandit
-    rev: 1.7.6
+    rev: 1.9.4
     hooks:
       - id: bandit
         args: [-c, pyproject.toml]
         additional_dependencies: ["bandit[toml]"]
 
   - repo: https://github.com/asottile/pyupgrade
-    rev: v3.15.0
+    rev: v3.21.2  # the last one for Python 3.10
     hooks:
       - id: pyupgrade
         args: [--py310-plus]

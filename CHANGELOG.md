@@ -31,6 +31,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The examples and `run_tests.sh` run again, and `capture_project_contents` accepts paths as text
 - `make test-unit` and `make test-integration` find the tests, and `make clean` leaves `venv` and `.git` alone
 - The documentation and the package metadata only name commands, files and addresses that exist
+- Type checkers find the types of the installed package
+- `make build`, `make security` and `make pre-commit` work after the setup
 
 ## [0.2.0] - 2025-01-16
 

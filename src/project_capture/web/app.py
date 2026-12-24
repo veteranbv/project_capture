@@ -1,6 +1,5 @@
 from datetime import datetime
 from pathlib import Path
-from typing import cast
 
 import streamlit as st
 
@@ -70,26 +69,20 @@ def main() -> None:
             ]
             options.append("Create New")
             last = st.session_state.get("last_config")
-            selected = cast(
-                str,
-                st.selectbox(
-                    "Select Configuration",
-                    options=options,
-                    index=matching_configs.index(last) if last in matching_configs else 0,
-                ),
+            selected = st.selectbox(
+                "Select Configuration",
+                options=options,
+                index=matching_configs.index(last) if last in matching_configs else 0,
             )
             if selected != "Create New":
                 current = matching_configs[options.index(selected)]
                 # A new key sets it back to "Use" in another folder and after a deletion. If it
                 # stayed at "Delete", a double click would delete the next configuration too.
-                action = cast(
-                    str,
-                    st.radio(
-                        "Action",
-                        ["Use", "Edit", "Delete"],
-                        horizontal=True,
-                        key=f"{root_directory}: action for {len(matching_configs)}",
-                    ),
+                action = st.radio(
+                    "Action",
+                    ["Use", "Edit", "Delete"],
+                    horizontal=True,
+                    key=f"{root_directory}: action for {len(matching_configs)}",
                 )
         else:
             st.info("No configurations found for this directory")

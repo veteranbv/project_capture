@@ -63,7 +63,7 @@ The main capture function now returns additional information:
     "total_size": 50000,
     "file_types": {".py": 8, ".md": 2},
     "elapsed_time": 2.5,
-    "output_path": "output/snapshot.md"
+    "output_path": "output/snapshot.md",
 }
 ```
 
@@ -107,10 +107,8 @@ New optional parameter for progress tracking:
 def progress_callback(completed: int, total: int):
     print(f"Progress: {completed}/{total}")
 
-capture_project_contents(
-    ...,
-    progress_callback=progress_callback
-)
+
+capture_project_contents(..., progress_callback=progress_callback)
 ```
 
 ## Deprecations

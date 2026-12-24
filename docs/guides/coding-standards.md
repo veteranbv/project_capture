@@ -39,15 +39,15 @@ def capture_project_contents(
     project_name: str,
 ) -> Dict[str, Any]:
     """Capture project contents and save to file.
-    
+
     Args:
         root_directory: The root directory to capture
         output_filename: Path where the output will be saved
         project_name: Name of the project for display
-        
+
     Returns:
         Dictionary containing capture statistics
-        
+
     Raises:
         ProjectSnapshotError: If capture fails
     """
@@ -67,7 +67,7 @@ config_path.mkdir(parents=True, exist_ok=True)
 
 ```python
 # Always use context managers
-with open(file_path, 'r', encoding='utf-8') as f:
+with open(file_path, "r", encoding="utf-8") as f:
     content = f.read()
 ```
 

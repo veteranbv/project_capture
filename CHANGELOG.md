@@ -16,6 +16,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Files keep their exact content, also Markdown files and files with code fences in them
 - `.git`, `.hg` and `.svn`, earlier snapshots and the tool's own log and settings are left out
 - A missing folder, an unreadable folder and a named pipe are reported, and errors reach the log file
+- Ignore patterns select the same files as git, for example with `/*` and `!/src/`
+- `.gitignore` files in subfolders of the project count too
+- A `.gitignore` line that is not a valid pattern or not UTF-8 no longer stops the snapshot
 
 ## [0.2.0] - 2025-01-16
 

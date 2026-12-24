@@ -19,6 +19,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Ignore patterns select the same files as git, for example with `/*` and `!/src/`
 - `.gitignore` files in subfolders of the project count too
 - A `.gitignore` line that is not a valid pattern or not UTF-8 no longer stops the snapshot
+- The web interface uses the configuration that is selected, without saving it first
+- The web interface writes snapshots to `output/` in the working folder and shows where they are
+- Editing in the web interface keeps settings it does not show, and no longer removes a second ignore pattern
+- A double click on "Confirm Deletion" in the web interface no longer deletes two configurations
 
 ## [0.2.0] - 2025-01-16
 

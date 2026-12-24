@@ -103,7 +103,7 @@ Follow the intuitive prompts to:
 - Customize the project name and output filename
 - Choose whether to include the project content in the AI prompt
 
-The tool will guide you through the process and provide a summary of the operation upon completion.
+The tool will guide you through the process and provide a summary of the operation upon completion. Snapshots go to `output/<project name>/` in the folder you start it from, as on the command line.
 
 ## Project Workflow
 
@@ -217,7 +217,7 @@ The tool provides flexible ways to control which files are included in your snap
 
 2. Custom Patterns:
    - Import patterns from existing files (`.gitignore`, `.npmignore`, etc.)
-   - Add/remove patterns directly in the interface
+   - Edit the patterns directly in the interface, in the web interface as text with one pattern per line
    - Uses standard `.gitignore` syntax
 
 3. Pattern Syntax Examples:

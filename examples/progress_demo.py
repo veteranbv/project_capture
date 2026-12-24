@@ -30,7 +30,7 @@ def main():
         # Capture with progress tracking
         result = capture_project_contents(
             root_directory=".",
-            output_path="output/progress_demo.md",
+            output_filename="output/progress_demo.md",
             project_name="Progress Demo",
             progress_callback=update_progress,
             use_parallel_processing=True,

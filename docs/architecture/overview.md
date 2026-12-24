@@ -71,4 +71,4 @@ project_capture/
 
 - **Path Sanitization**: All paths validated before processing
 - **Binary Detection**: Extension and content-based detection
-- **Size Limits**: Configurable limits prevent resource exhaustion
+- **No Size Limit**: A large text file is captured in full, unless an ignore pattern leaves it out

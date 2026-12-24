@@ -32,10 +32,10 @@ test: ## Run all tests with coverage
 	pytest tests -v --cov=project_capture --cov-report=term-missing --cov-report=html
 
 test-unit: ## Run unit tests only
-	pytest tests/unit -v -m unit
+	pytest tests/unit -v
 
 test-integration: ## Run integration tests only
-	pytest tests/integration -v -m integration
+	pytest tests/integration -v
 
 lint: ## Run all linting checks
 	ruff check src tests
@@ -55,16 +55,8 @@ security: ## Run security checks
 	pip-audit
 
 clean: ## Clean up build artifacts and cache files
-	find . -type d -name "__pycache__" -exec rm -rf {} +
-	find . -type d -name "*.egg-info" -exec rm -rf {} +
-	find . -type d -name ".pytest_cache" -exec rm -rf {} +
-	find . -type d -name ".mypy_cache" -exec rm -rf {} +
-	find . -type d -name ".ruff_cache" -exec rm -rf {} +
-	find . -type d -name "htmlcov" -exec rm -rf {} +
-	find . -type d -name "dist" -exec rm -rf {} +
-	find . -type d -name "build" -exec rm -rf {} +
-	find . -type f -name ".coverage" -delete
-	find . -type f -name "*.pyc" -delete
+	rm -rf build dist htmlcov docs/_build src/*.egg-info .pytest_cache .mypy_cache .ruff_cache .coverage
+	find src tests -type d -name "__pycache__" -prune -exec rm -rf {} +
 
 build: clean ## Build distribution packages
 	$(PYTHON) -m build
@@ -76,7 +68,7 @@ serve-docs: docs ## Build and serve documentation locally
 	cd docs && python -m http.server --directory _build/html 8000
 
 run-cli: ## Run the CLI application
-	$(PYTHON) -m project_capture.cli.main
+	$(PYTHON) -m project_capture.cli
 
 run-web: ## Run the web application
 	streamlit run src/project_capture/web/app.py

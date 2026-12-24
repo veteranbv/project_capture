@@ -9,8 +9,8 @@ Quick Setup
 
 Use the provided setup script for a complete development environment::
 
-    git clone <repository_url>
-    cd project-capture
+    git clone https://github.com/veteranbv/project_capture.git
+    cd project_capture
     ./setup.sh
 
 This will:
@@ -25,8 +25,8 @@ Manual Installation
 
 1. Clone the repository::
 
-    git clone <repository_url>
-    cd project-capture
+    git clone https://github.com/veteranbv/project_capture.git
+    cd project_capture
 
 2. Create and activate a virtual environment::
 

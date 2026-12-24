@@ -43,7 +43,7 @@ def _sections(text):
     tokens = MarkdownIt("commonmark").parse(text)
     for previous, token in pairwise(tokens):
         if previous.type == "heading_open" and previous.tag == "h3":
-            name = token.content
+            name = token.content.replace("\\", "/")  # Windows paths
         elif token.type == "fence" and name:
             sections[name] = token.content
             name = None

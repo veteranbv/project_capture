@@ -70,12 +70,27 @@ CASES = {
         ["a.py", "b.log", "build/c"],
         ["a.py"],
     ),
+    "only the last carriage return belongs to the line end": (
+        {"": "Icon\r\r\n*.log\r*.txt\n"},
+        ["Icon/a.py", "b.log", "c.txt"],
+        ["Icon/a.py", "b.log", "c.txt"],
+    ),
 }
 if not ON_WINDOWS:
     CASES["spaces that belong to the name"] = (
         {"": "b\\ \nc.txt   \nd /\ne\\ /  \nf\t/\ng\\   \n"},
         ["b", "b ", "c.txt", "d/x", "d /x", "e/x", "e /x", "f/x", "f\t/x", "g", "g "],
         ["b", "d/x", "e/x", "f/x", "g"],
+    )
+    CASES["other white space that belongs to the name"] = (
+        {"": "Icon\r\r\na\t\nb\\\t\n"},
+        ["Icon", "Icon\r", "a", "a\t", "b", "b\t"],
+        ["Icon", "a", "b"],
+    )
+    CASES["two backslashes stand for one"] = (
+        {"": "a\\\\  \nb\\\\\\ \nc\\\\ /\n"},
+        ["a", "a\\", "a\\ ", "b\\", "b\\ ", "c\\/x", "c\\ /x"],
+        ["a", "a\\ ", "b\\", "c\\/x"],
     )
 
 
@@ -94,8 +109,10 @@ def _captured(folder, **options):
     output = folder.parent / "snap.md"
     options = {"use_local_gitignore": False, "max_workers": 1, **options}
     result = save_project_contents(folder, output, "demo", False, **options)
-    lines = output.read_text(encoding="utf-8").splitlines()
-    names = [line[4:].replace("\\", "/") for line in lines if line.startswith("### ")]
+    lines = output.read_bytes().decode().split("\n")
+    names = [line[4:] for line in lines if line.startswith("### ")]
+    if ON_WINDOWS:
+        names = [name.rstrip("\r").replace("\\", "/") for name in names]
     return sorted(name for name in names if not name.endswith(".gitignore")), result
 
 

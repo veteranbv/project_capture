@@ -120,10 +120,11 @@ class PatternMatcher:
         self._patterns: list[tuple[pathspec.Pattern, bool]] = []
 
         for line in lines:
-            # Spaces at the end do not count, and then a slash limits the pattern to folders
-            rule = re.sub(r"(?<!\\) +$", "", line)
+            # Spaces at the end do not count, unless a backslash comes before them. Two backslashes
+            # stand for one in the name. Then a slash limits the pattern to folders.
+            rule = re.sub(r"(?<!\\)((?:\\\\)*) +$", r"\1", line)
             # White space that is left at the end belongs to the name. pathspec would drop it.
-            name = re.sub(r"(?<!\\)(\s)$", r"[\1]", rule.removesuffix("/"))
+            name = re.sub(r"(?<!\\)((?:\\\\)*)\\?(\s)$", r"\1[\2]", rule.removesuffix("/"))
             try:
                 compiled = pathspec.GitIgnoreSpec.from_lines([name]).patterns
             except (ValueError, re.error):
@@ -138,11 +139,12 @@ class PatternMatcher:
         try:
             if path.is_file():  # Reading a pipe waits forever
                 # Skips a byte order mark, and reads names that are not UTF-8 like os.walk does
-                text = path.read_text(encoding="utf-8-sig", errors="surrogateescape")
+                text = path.read_bytes().decode("utf-8-sig", errors="surrogateescape")
         except OSError as e:
             logger.warning(f"Error reading {path}: {e}")
 
-        matcher = cls(text.split("\n"), folder)
+        # More than one carriage return is no line end: the file "Icon\\r" needs "Icon\\r\\r\\n"
+        matcher = cls([line.removesuffix("\r") for line in text.split("\n")], folder)
         for line in matcher.invalid:
             logger.warning(f"Invalid pattern in {path}: {line!r}")
         return matcher

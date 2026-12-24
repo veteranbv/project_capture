@@ -89,7 +89,8 @@ def full_path(folder: str | Path) -> Path:
         Path: The full path
     """
     path = Path.cwd() / os.path.expanduser(folder)  # noqa: PTH111
-    if ".." in path.parts:
+    # A path that does not exist stays as it is. Without "missing/.." it would be another folder.
+    if ".." in path.parts and os.path.isdir(path):  # noqa: PTH112
         # It goes up from where a link leads, so everything before the last one is resolved
         end = len(path.parts) - path.parts[::-1].index("..")
         path = Path(*path.parts[:end]).resolve().joinpath(*path.parts[end:])

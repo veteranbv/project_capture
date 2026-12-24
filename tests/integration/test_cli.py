@@ -123,6 +123,13 @@ def test_two_dots_go_up_from_where_a_link_leads(folder, run, typed):
     assert [(c["project_name"], c["directory"]) for c in _saved(folder)] == [("other", str(other))]
 
 
+@pytest.mark.skipif(os.name == "nt", reason="Windows does not look at what comes before two dots")
+@pytest.mark.parametrize("typed", ["missing/..", "a.py/.."])
+def test_two_dots_need_a_folder_before_them(folder, run, typed):
+    out = run("y", typed, ".", *CREATE)
+    assert "Invalid directory" in out
+
+
 def test_a_configuration_saved_with_a_short_folder_is_still_found(folder, run):
     other = _entry(folder.parent, project_name="other")
     run("n", "1", "n", saved={"configurations": [other, _entry(".")], "last_directory": "."})

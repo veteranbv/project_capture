@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Quick start example for Project Capture."""
 
-from pathlib import Path
 from project_capture import capture_project_contents
 
 # Example 1: Basic capture with default settings

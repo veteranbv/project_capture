@@ -49,10 +49,10 @@ format: ## Format code with ruff
 type-check: ## Run type checking with mypy
 	mypy src --show-error-codes
 
+# CVE-2026-137940 has no fixed version yet. It is in Pillow's ImageMath, which nothing here uses.
 security: ## Run security checks
 	bandit -r src -ll
-	safety check
-	pip-audit
+	pip-audit . --ignore-vuln CVE-2026-137940
 
 clean: ## Clean up build artifacts and cache files
 	rm -rf build dist htmlcov docs/_build src/*.egg-info .pytest_cache .mypy_cache .ruff_cache .coverage

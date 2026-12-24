@@ -40,6 +40,11 @@ CASES = {
         ["logs/keep.txt", "logs/x.log", "tmp/keep.txt", "tmp/deep/x"],
         ["logs/keep.txt", "tmp/keep.txt"],
     ),
+    "one star is one level, two stars are all": (
+        {"": "one/*\n!one/open/\nall/**\n!all/open/\nb**\n"},
+        ["one/x", "one/open/y", "all/x", "all/open/y", "bar", "c/bar", "c/a"],
+        ["one/open/y", "c/a"],
+    ),
     "nothing comes back from an ignored folder": (
         {"": "build/\n!build/keep.txt\n!keep.txt\n"},
         ["build/keep.txt", "keep.txt"],
@@ -70,6 +75,16 @@ CASES = {
         ["a.py", "b.log", "build/c"],
         ["a.py"],
     ),
+    "white space at the start belongs to the name": (
+        {"": " a.log\n\tb.log\n"},
+        ["a.log", " a.log", "b.log"],
+        ["a.log", "b.log"],
+    ),
+    "a backslash with nothing after it": (
+        {"": "a\\\nb\\/\n*.log\n"},
+        ["a", "b/x", "c.log"],
+        ["a", "b/x"],
+    ),
     "only the last carriage return belongs to the line end": (
         {"": "Icon\r\r\n*.log\r*.txt\n"},
         ["Icon/a.py", "b.log", "c.txt"],
@@ -87,6 +102,7 @@ if not ON_WINDOWS:
         ["Icon", "Icon\r", "a", "a\t", "b", "b\t"],
         ["Icon", "a", "b"],
     )
+    CASES["a bracket that is not closed"] = ({"": "a[ /\nb[\t\n"}, ["a /x", "b\t"], ["a /x", "b\t"])
     CASES["two backslashes stand for one"] = (
         {"": "a\\\\  \nb\\\\\\ \nc\\\\ /\n"},
         ["a", "a\\", "a\\ ", "b\\", "b\\ ", "c\\/x", "c\\ /x"],
@@ -179,10 +195,11 @@ def test_an_odd_line_does_not_stop_the_snapshot(folder, text):
 
 
 def test_an_invalid_pattern_is_named_in_the_log(folder, caplog):
-    _project(folder, {"": "broken\\\n"}, ["a.py"])
+    _project(folder, {"": "# comment \\\nbroken\\\n"}, ["a.py"])
     with caplog.at_level(logging.WARNING):
         _captured(folder)
     assert "broken\\" in caplog.text
+    assert "comment" not in caplog.text
 
 
 @pytest.mark.skipif(ON_WINDOWS, reason="needs named pipes")

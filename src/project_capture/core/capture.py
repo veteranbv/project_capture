@@ -114,23 +114,40 @@ def atomic_write(target_path: Path, mode: str = "w", encoding: str = "utf-8") ->
 class PatternMatcher:
     """Ignore patterns, applied as git does to a folder and everything below it."""
 
+    # Comes after every pattern and every path. So a pattern only matches a whole path and not a
+    # folder above it, and pathspec does not drop white space at the end. No file name contains it.
+    END = "\0"
+
     def __init__(self, lines: Iterable[str], folder: Path) -> None:
         self.folder = folder
         self.invalid: list[str] = []
         self._patterns: list[tuple[pathspec.Pattern, bool]] = []
 
         for line in lines:
-            # Spaces at the end do not count, unless a backslash comes before them. Two backslashes
-            # stand for one in the name. Then a slash limits the pattern to folders.
-            rule = re.sub(r"(?<!\\)((?:\\\\)*) +$", r"\1", line)
-            # White space that is left at the end belongs to the name. pathspec would drop it.
-            name = re.sub(r"(?<!\\)((?:\\\\)*)\\?(\s)$", r"\1[\2]", rule.removesuffix("/"))
+            # A backslash belongs to the character after it. Spaces at the end need one to count.
+            parts = re.findall(r"\\?.", line)
+            while parts[-1:] == [" "]:
+                parts.pop()
+            # A slash at the end limits the pattern to folders
+            folders_only = parts[-1:] == ["/"]
+            if folders_only:
+                parts.pop()
+            # Old versions of pathspec drop white space at the start as well
+            if parts and parts[0].isspace():
+                parts[0] = "\\" + parts[0]
+            pattern = "".join(parts)
+            # Everything below a folder. With END after it, "/**" would stop at the first level.
+            if pattern.endswith("/**"):
+                pattern += "/*"
+            # A backslash with nothing after it is an error, and must not take END instead
+            if parts[-1:] != ["\\"]:
+                pattern += self.END
             try:
-                compiled = pathspec.GitIgnoreSpec.from_lines([name]).patterns
+                compiled = pathspec.GitIgnoreSpec.from_lines([pattern]).patterns
             except (ValueError, re.error):
                 self.invalid.append(line)
                 continue
-            self._patterns.extend((pattern, rule.endswith("/")) for pattern in compiled)
+            self._patterns.extend((each, folders_only) for each in compiled)
 
     @classmethod
     def from_file(cls, path: Path, folder: Path) -> "PatternMatcher":
@@ -143,7 +160,7 @@ class PatternMatcher:
         except OSError as e:
             logger.warning(f"Error reading {path}: {e}")
 
-        # More than one carriage return is no line end: the file "Icon\\r" needs "Icon\\r\\r\\n"
+        # Only one carriage return belongs to the line end: "Icon\r\r\n" means the file "Icon\r"
         matcher = cls([line.removesuffix("\r") for line in text.split("\n")], folder)
         for line in matcher.invalid:
             logger.warning(f"Invalid pattern in {path}: {line!r}")
@@ -151,15 +168,9 @@ class PatternMatcher:
 
     def ignores(self, path: Path, is_folder: bool) -> bool | None:
         """What the last pattern that matches the path says, or None if there is none."""
-        name = path.relative_to(self.folder).as_posix()
+        name = path.relative_to(self.folder).as_posix() + self.END
         for pattern, folders_only in reversed(self._patterns):
-            if folders_only and not is_folder:
-                continue
-            found = pattern.match_file(name)
-            # A match can also come from a folder above the path. Then it has a named group, for
-            # the slash after that folder. Git only looks at the path itself: ignored folders are
-            # never entered.
-            if found and not any(found.match.groupdict().values()):
+            if (is_folder or not folders_only) and pattern.match_file(name):
                 return pattern.include
         return None
 

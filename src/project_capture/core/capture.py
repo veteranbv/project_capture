@@ -120,23 +120,25 @@ class PatternMatcher:
         self._patterns: list[tuple[pathspec.Pattern, bool]] = []
 
         for line in lines:
-            name = re.sub("/ *$", "", line)  # A slash at the end limits the pattern to folders
+            # Spaces at the end do not count, and then a slash limits the pattern to folders
+            rule = re.sub(r"(?<!\\) +$", "", line)
+            # White space that is left at the end belongs to the name. pathspec would drop it.
+            name = re.sub(r"(?<!\\)(\s)$", r"[\1]", rule.removesuffix("/"))
             try:
                 compiled = pathspec.GitIgnoreSpec.from_lines([name]).patterns
             except (ValueError, re.error):
                 self.invalid.append(line)
                 continue
-            self._patterns.extend((pattern, name != line) for pattern in compiled)
+            self._patterns.extend((pattern, rule.endswith("/")) for pattern in compiled)
 
     @classmethod
     def from_file(cls, path: Path, folder: Path) -> "PatternMatcher":
         """Read a .gitignore file. A line that is no valid pattern has no effect, as in git."""
         text = ""
         try:
-            # Skips a byte order mark, and reads names that are not UTF-8 like os.walk does
-            text = path.read_text(encoding="utf-8-sig", errors="surrogateescape")
-        except FileNotFoundError:
-            pass
+            if path.is_file():  # Reading a pipe waits forever
+                # Skips a byte order mark, and reads names that are not UTF-8 like os.walk does
+                text = path.read_text(encoding="utf-8-sig", errors="surrogateescape")
         except OSError as e:
             logger.warning(f"Error reading {path}: {e}")
 

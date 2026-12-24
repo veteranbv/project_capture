@@ -4,6 +4,7 @@ import logging
 import os
 import shutil
 import subprocess
+import threading
 
 import pytest
 
@@ -72,9 +73,9 @@ CASES = {
 }
 if not ON_WINDOWS:
     CASES["spaces that belong to the name"] = (
-        {"": "b\\ \nc.txt   \n"},
-        ["b", "b ", "c.txt"],
-        ["b"],
+        {"": "b\\ \nc.txt   \nd /\ne\\ /  \nf\t/\ng\\   \n"},
+        ["b", "b ", "c.txt", "d/x", "d /x", "e/x", "e /x", "f/x", "f\t/x", "g", "g "],
+        ["b", "d/x", "e/x", "f/x", "g"],
     )
 
 
@@ -165,6 +166,20 @@ def test_an_invalid_pattern_is_named_in_the_log(folder, caplog):
     with caplog.at_level(logging.WARNING):
         _captured(folder)
     assert "broken\\" in caplog.text
+
+
+@pytest.mark.skipif(ON_WINDOWS, reason="needs named pipes")
+def test_a_named_pipe_is_not_read_for_patterns(folder):
+    _project(folder, {}, ["web/a.py"])
+    os.mkfifo(folder / "web" / ".gitignore")
+    results = []
+    run = threading.Thread(target=lambda: results.append(_captured(folder)), daemon=True)
+    run.start()
+    run.join(timeout=10)
+    assert results, "still waiting for the pipe"
+    names, result = results[0]
+    assert names == ["web/a.py"]
+    assert "Not a regular file" in result["errors"][0]
 
 
 def test_an_invalid_pattern_of_the_user_is_an_error(folder):

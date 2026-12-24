@@ -191,6 +191,8 @@ The tool uses a `config.json` file to store your preferences and project configu
 - Custom ignore patterns
 - Last used timestamp
 
+`config.json` is read from the folder you run the tool in. If that folder has a `config.json` of another program, or one with a mistake in it, the tool says so, stops and leaves the file as it is.
+
 ### Configuration Files
 
 - `config.json.example` - Example configuration file

@@ -15,8 +15,8 @@ from project_capture.core.config import (
     update_configuration,
 )
 from project_capture.core.exceptions import ProjectSnapshotError
-from project_capture.core.types import is_valid_project_config
-from project_capture.core.utils import configure_logging, copy_to_clipboard, sanitize_filename
+from project_capture.core.types import ProjectConfig, is_valid_project_config
+from project_capture.core.utils import configure_logging, get_output_path, sanitize_filename
 
 logger = configure_logging()
 
@@ -24,6 +24,10 @@ logger = configure_logging()
 def main() -> None:
     st.set_page_config(page_title="Project Snapshot", layout="wide")
     st.title("Project Snapshot")
+
+    # st.rerun() drops what the page shows, so a message for after it has to wait here
+    if "message" in st.session_state:
+        st.success(st.session_state.pop("message"))
 
     # Load configuration
     try:
@@ -46,40 +50,49 @@ def main() -> None:
 
     col1, col2 = st.columns([2, 1])
 
+    # The saved configuration that is selected. None while a new one is created.
+    current: ProjectConfig | None = None
+    selected = "Create New"
+    action = "Create"
+
     with col1:
         if matching_configs:
-            config_names = [c["project_name"] for c in matching_configs]
-            config_names.append("Create New")
-            selected_index = (
-                0
-                if "selected_config" not in st.session_state
-                else config_names.index(st.session_state.selected_config["project_name"])
-            )
-            selected_name = cast(
+            # Names can be equal, and Streamlit only tells options apart by their label
+            options = [
+                f"{number}. {c['project_name']} ({c['output_pattern']})"
+                for number, c in enumerate(matching_configs, 1)
+            ]
+            options.append("Create New")
+            last = st.session_state.get("last_config")
+            selected = cast(
                 str,
                 st.selectbox(
                     "Select Configuration",
-                    options=config_names,
-                    index=selected_index,
+                    options=options,
+                    index=matching_configs.index(last) if last in matching_configs else 0,
                 ),
             )
-
-            if selected_name == "Create New":
-                action = "Create"
-                selected_config = create_default_config(root_directory)
-            else:
-                selected_config = next(
-                    c for c in matching_configs if c["project_name"] == selected_name
+            if selected != "Create New":
+                current = matching_configs[options.index(selected)]
+                # A new key sets it back to "Use" in another folder and after a deletion. If it
+                # stayed at "Delete", a double click would delete the next configuration too.
+                action = cast(
+                    str,
+                    st.radio(
+                        "Action",
+                        ["Use", "Edit", "Delete"],
+                        horizontal=True,
+                        key=f"{root_directory}: action for {len(matching_configs)}",
+                    ),
                 )
-                action = cast(str, st.radio("Action", ["Use", "Edit", "Delete"], horizontal=True))
         else:
             st.info("No configurations found for this directory")
-            action = "Create"
-            selected_config = create_default_config(root_directory)
 
     # Configuration form
     if action in ["Create", "Edit"]:
-        with st.form("config_form"):
+        selected_config = current or create_default_config(root_directory)
+        # Each configuration has its own form, or text that was not saved moves to the next one
+        with st.form(f"{root_directory}: {selected}"):
             st.subheader(f"{'Create' if action == 'Create' else 'Edit'} Configuration")
 
             project_name = st.text_input(
@@ -106,82 +119,48 @@ def main() -> None:
                 value=selected_config.get("use_project_gitignore", True),
             )
 
-            # Ignore patterns management
-            st.subheader("Custom Ignore Patterns")
-            ignore_patterns = selected_config.get("ignore_patterns", [])
-
-            # Display current patterns
-            if ignore_patterns:
-                st.write("Current patterns:")
-                for i, pattern in enumerate(ignore_patterns):
-                    st.text(f"{i + 1}. {pattern}")
-
-            # Add new pattern in the form
-            new_pattern = st.text_input("New pattern to add", key="new_pattern")
-
-            # Add button to handle adding a pattern when submit is clicked
-            if "temp_patterns" not in st.session_state:
-                st.session_state.temp_patterns = ignore_patterns.copy()
-
-            # Add a placeholder for managing patterns
-            patterns_to_remove = []
-            if ignore_patterns:
-                st.write("Select patterns to remove:")
-                for i, pattern in enumerate(ignore_patterns):
-                    if st.checkbox(pattern, key=f"remove_pattern_{i}"):
-                        patterns_to_remove.append(i)
+            ignore_patterns = st.text_area(
+                "Custom ignore patterns, one per line as in a .gitignore file",
+                value="\n".join(selected_config["ignore_patterns"]),
+            )
 
             # Submit button for the form
             submit = st.form_submit_button("Save Configuration")
 
             if submit:
-                # Process pattern changes first
-                # Add new pattern if provided
-                updated_patterns = ignore_patterns.copy()
-                if new_pattern and new_pattern not in updated_patterns:
-                    updated_patterns.append(new_pattern)
-
-                # Remove selected patterns in reverse order to maintain indices
-                for i in sorted(patterns_to_remove, reverse=True):
-                    updated_patterns.pop(i)
-
-                # Create the new configuration
+                # Keep the settings that this form does not show
                 new_config = {
+                    **selected_config,
                     "project_name": sanitize_filename(project_name),
                     "directory": root_directory,
                     "output_pattern": output_pattern,
                     "include_in_prompt": include_in_prompt,
                     "use_local_gitignore": use_local_gitignore,
                     "use_project_gitignore": use_project_gitignore,
-                    "ignore_patterns": updated_patterns,
+                    "ignore_patterns": [p for p in ignore_patterns.split("\n") if p.strip()],
                     "last_used": datetime.now().strftime("%Y-%m-%d"),
                 }
                 if not is_valid_project_config(new_config):
                     raise ProjectSnapshotError("Configuration is not valid")
 
-                if action == "Edit":
-                    index = config["configurations"].index(selected_config)
+                message = "Configuration saved!"
+                if current:
+                    index = config["configurations"].index(current)
                     update_configuration(config, index, new_config)
                 else:
-                    matching = [
-                        c for c in config["configurations"] if c["directory"] == root_directory
-                    ]
-                    if len(matching) >= MAX_CONFIGS_PER_PROJECT:
-                        st.warning(
-                            f"Maximum configurations ({MAX_CONFIGS_PER_PROJECT}) reached. Replacing oldest."
-                        )
+                    if len(matching_configs) >= MAX_CONFIGS_PER_PROJECT:
+                        message += f" It replaced the oldest of {MAX_CONFIGS_PER_PROJECT}."
                     add_configuration(config, new_config)
 
                 save_config(config)
-                st.success("Configuration saved!")
-                st.session_state.selected_config = new_config
+                st.session_state.last_config = new_config
+                st.session_state.message = message
                 st.rerun()
 
-    elif action == "Delete" and st.button("Confirm Deletion"):
-        delete_configuration(config, config["configurations"].index(selected_config))
+    elif current and action == "Delete" and st.button("Confirm Deletion"):
+        delete_configuration(config, config["configurations"].index(current))
         save_config(config)
-        st.session_state.pop("selected_config", None)
-        st.success("Configuration deleted!")
+        st.session_state.message = "Configuration deleted!"
         st.rerun()
 
     # Main content area
@@ -192,23 +171,19 @@ def main() -> None:
     with col1:
         st.subheader("Project Details")
         st.write(f"**Directory:** {root_directory}")
-        if "selected_config" in st.session_state:
-            selected_config = st.session_state.selected_config
-            st.write(f"**Project Name:** {selected_config['project_name']}")
-            st.write(f"**Output Pattern:** {selected_config['output_pattern']}")
+        if current:
+            st.write(f"**Project Name:** {current['project_name']}")
+            st.write(f"**Output Pattern:** {current['output_pattern']}")
+            st.write(f"**Include in AI Prompt:** {'Yes' if current['include_in_prompt'] else 'No'}")
             st.write(
-                f"**Include in AI Prompt:** {'Yes' if selected_config['include_in_prompt'] else 'No'}"
+                f"**Use Local Gitignore:** {'Yes' if current['use_local_gitignore'] else 'No'}"
             )
             st.write(
-                f"**Use Local Gitignore:** {'Yes' if selected_config.get('use_local_gitignore', True) else 'No'}"
+                f"**Use Project Gitignore:** {'Yes' if current['use_project_gitignore'] else 'No'}"
             )
-            st.write(
-                f"**Use Project Gitignore:** {'Yes' if selected_config.get('use_project_gitignore', True) else 'No'}"
-            )
-            if selected_config.get("ignore_patterns"):
+            if current["ignore_patterns"]:
                 st.write("**Custom Ignore Patterns:**")
-                for pattern in selected_config["ignore_patterns"]:
-                    st.write(f"- {pattern}")
+                st.code("\n".join(current["ignore_patterns"]), language=None)
         else:
             st.write("No configuration selected.")
 
@@ -216,46 +191,38 @@ def main() -> None:
         st.subheader("Actions")
         if st.button("Generate Snapshot", key="generate_button"):
             try:
-                if "selected_config" not in st.session_state:
+                if not current:
                     st.error("Please select or create a configuration first.")
                     return
 
-                current_config = st.session_state.selected_config
-                output_filename = current_config["output_pattern"].format(
-                    time=datetime.now().strftime("%Y-%m-%d-%H%M%S")
-                )
-                output_path = (
-                    Path(__file__).resolve().parent
-                    / "output"
-                    / current_config["project_name"]
-                    / output_filename
-                )
+                # The configuration that was not used for the longest time is replaced first
+                current["last_used"] = datetime.now().strftime("%Y-%m-%d")
+                save_config(config)
+                st.session_state.last_config = current
 
+                output_path = get_output_path(current["project_name"], current["output_pattern"])
                 with st.spinner("Generating snapshot..."):
                     result = save_project_contents(
                         Path(root_directory),
                         output_path,
-                        current_config["project_name"],
-                        current_config["include_in_prompt"],
-                        current_config.get("ignore_patterns", []),
-                        current_config.get("use_local_gitignore", True),
-                        current_config.get("use_project_gitignore", True),
-                        current_config.get("use_parallel_processing", True),
+                        current["project_name"],
+                        current["include_in_prompt"],
+                        current["ignore_patterns"],
+                        current["use_local_gitignore"],
+                        current["use_project_gitignore"],
+                        current.get("use_parallel_processing", True),
                         None,  # Use default max_workers
-                        current_config.get("check_binary_content", True),
+                        current.get("check_binary_content", True),
                     )
 
                 st.success(
                     f"Snapshot generated! Processed: {result['processed']}, Skipped: {result['skipped']}"
                 )
+                st.write("Saved to:")
+                st.code(str(output_path), language=None)  # Has a button to copy it
                 if result["errors"]:
                     st.warning("Some errors occurred:")
-                    for error in result["errors"]:
-                        st.write(f"- {error}")
-
-                if st.button("Copy Output Path"):
-                    copy_to_clipboard(str(output_path))
-                    st.info("Path copied to clipboard!")
+                    st.code("\n".join(result["errors"]), language=None)
 
             except Exception as e:
                 st.error(f"Error generating snapshot: {e!s}")

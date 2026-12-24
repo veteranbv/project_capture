@@ -8,7 +8,7 @@ from project_capture import capture_project_contents
 print("Example 1: Basic capture")
 result = capture_project_contents(
     root_directory=".",
-    output_path="output/my_project_snapshot.md",
+    output_filename="output/my_project_snapshot.md",
     project_name="My Project",
 )
 print(f"Captured {result['processed']} files, skipped {result['skipped']}")
@@ -19,7 +19,7 @@ print()
 print("Example 2: Custom ignore patterns")
 result = capture_project_contents(
     root_directory=".",
-    output_path="output/filtered_snapshot.md",
+    output_filename="output/filtered_snapshot.md",
     project_name="Filtered Project",
     additional_patterns=["*.test.py", "docs/*", "examples/*"],
     use_local_gitignore=True,
@@ -32,7 +32,7 @@ print()
 print("Example 3: AI-ready format")
 result = capture_project_contents(
     root_directory=".",
-    output_path="output/ai_ready_snapshot.md",
+    output_filename="output/ai_ready_snapshot.md",
     project_name="AI Ready Project",
     include_in_prompt=True,
 )
@@ -43,7 +43,7 @@ print()
 print("Example 4: Performance tuning")
 result = capture_project_contents(
     root_directory=".",
-    output_path="output/fast_snapshot.md",
+    output_filename="output/fast_snapshot.md",
     project_name="Fast Project",
     use_parallel_processing=True,
     max_workers=20,  # Increase worker threads

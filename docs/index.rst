@@ -33,9 +33,11 @@ Key Features
 Quick Start
 -----------
 
-Install Project Capture::
+Install Project Capture from its repository::
 
-    pip install project-capture
+    git clone https://github.com/veteranbv/project_capture.git
+    cd project_capture
+    pip install -e .
 
 Run the CLI::
 
@@ -43,7 +45,7 @@ Run the CLI::
 
 Or launch the web interface::
 
-    project-capture --web
+    streamlit run src/project_capture/web/app.py
 
 Indices and tables
 ==================

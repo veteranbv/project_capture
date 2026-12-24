@@ -494,10 +494,10 @@ class StreamingCapture:
 
 # Drop-in replacement for the original function
 def save_project_contents(
-    root_directory: Path,
-    output_filename: Path,
+    root_directory: str | Path,
+    output_filename: str | Path,
     project_name: str,
-    include_in_prompt: bool,
+    include_in_prompt: bool = False,
     additional_patterns: list[str] | None = None,
     use_local_gitignore: bool = True,
     use_project_gitignore: bool = True,
@@ -507,13 +507,27 @@ def save_project_contents(
     progress_callback: Callable[[int, int], None] | None = None,
 ) -> ProjectContentsResult:
     """
-    Enhanced version of save_project_contents with streaming and better error handling.
+    Save the contents of a project in one markdown file.
 
-    Maintains backward compatibility with the original function signature.
+    Args:
+        root_directory: The folder of the project
+        output_filename: The file to write. Its folder is created if it does not exist.
+        project_name: The name of the project in the file
+        include_in_prompt: Wrap the contents in tags for an AI prompt
+        additional_patterns: Ignore patterns in addition to the .gitignore files
+        use_local_gitignore: Use the .gitignore file of the current folder
+        use_project_gitignore: Use the .gitignore files of the project
+        use_parallel_processing: Read several files at the same time
+        max_workers: How many files to read at the same time
+        check_binary_content: Find binary files by their content too, not only by their names
+        progress_callback: Called with the number of files that are done and the number of all files
+
+    Returns:
+        Numbers about the project, the errors and the path of the file
     """
     capture = StreamingCapture(
-        root_directory=root_directory,
-        output_path=output_filename,
+        root_directory=Path(root_directory),
+        output_path=Path(output_filename),
         project_name=project_name,
         include_in_prompt=include_in_prompt,
         check_binary_content=check_binary_content,

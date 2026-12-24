@@ -79,10 +79,10 @@ Output files continue to be saved in the `output/` directory relative to where y
 
 ### Path Arguments
 
-The capture functions now require Path objects instead of strings:
+The capture functions use Path objects. Strings still work and are converted:
 
 ```python
-# Old (still works via type conversion)
+# Old (still works)
 capture_project_contents(
     root_directory=".",
     output_filename="output.md",
@@ -144,6 +144,6 @@ capture_project_contents(
 
 If you encounter issues during migration:
 
-1. Check the [CHANGELOG](../../CHANGELOG.md) for detailed changes
-2. Review your [configuration](../api/config.md) options
+1. Check the [CHANGELOG](https://github.com/veteranbv/project_capture/blob/main/CHANGELOG.md) for detailed changes
+2. Review your configuration options in `config.json.example`
 3. Submit an issue on GitHub if you need assistance

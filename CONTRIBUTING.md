@@ -7,8 +7,8 @@ Thank you for your interest in contributing to Project Capture! We welcome contr
 1. Fork the repository on GitHub
 2. Clone your fork locally:
    ```bash
-   git clone https://github.com/yourusername/project-capture.git
-   cd project-capture
+   git clone https://github.com/yourusername/project_capture.git
+   cd project_capture
    ```
 3. Create a virtual environment and install dependencies:
    ```bash

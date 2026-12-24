@@ -28,6 +28,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Output patterns can contain `{project_name}`, as `config.json.example` shows, and an invalid pattern is named
 - Patterns from an ignore file are imported the way git reads them
 - The command line tool shows names and patterns with square brackets, and ends without a traceback on Ctrl-C
+- The examples and `run_tests.sh` run again, and `capture_project_contents` accepts paths as text
+- `make test-unit` and `make test-integration` find the tests, and `make clean` leaves `venv` and `.git` alone
+- The documentation and the package metadata only name commands, files and addresses that exist
 
 ## [0.2.0] - 2025-01-16
 
@@ -80,6 +83,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Memory mapping for large files
 - Custom ignore patterns
 - Template system for common project types
-
-[0.2.0]: https://github.com/veteranbv/project-capture/compare/v0.1.0...v0.2.0
-[0.1.0]: https://github.com/veteranbv/project-capture/releases/tag/v0.1.0

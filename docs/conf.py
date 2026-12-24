@@ -23,11 +23,11 @@ release = '0.2.0'
 
 extensions = [
     'sphinx.ext.autodoc',
-    'sphinx.ext.autodoc.typehints',
     'sphinx.ext.napoleon',
     'sphinx.ext.viewcode',
     'sphinx.ext.intersphinx',
     'sphinx.ext.githubpages',
+    'sphinx_autodoc_typehints',
     'myst_parser',
 ]
 
@@ -38,7 +38,6 @@ exclude_patterns = ['_build', 'Thumbs.db', '.DS_Store']
 # https://www.sphinx-doc.org/en/master/usage/configuration.html#options-for-html-output
 
 html_theme = 'sphinx_rtd_theme'
-html_static_path = ['_static']
 
 # -- Extension configuration -------------------------------------------------
 
@@ -68,7 +67,6 @@ napoleon_preprocess_types = True
 # Intersphinx mapping
 intersphinx_mapping = {
     'python': ('https://docs.python.org/3', None),
-    'pathlib': ('https://docs.python.org/3/library/pathlib.html', None),
 }
 
 # MyST parser settings

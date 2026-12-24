@@ -1,17 +1,6 @@
 API Reference
 =============
 
-.. toctree::
-   :maxdepth: 2
-   
-   core
-   config
-   cli
-   web
-
-Core API
---------
-
 The main entry point for capturing project contents:
 
 .. automodule:: project_capture

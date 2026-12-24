@@ -71,4 +71,4 @@ project_capture/
 
 - **Path Sanitization**: All paths validated before processing
 - **Binary Detection**: Extension and content-based detection
-- **Size Limits**: Configurable limits prevent resource exhaustion
+- **Size Limit**: A file above 100 MB is not captured. The snapshot shows an error in its place

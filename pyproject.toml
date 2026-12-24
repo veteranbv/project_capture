@@ -10,7 +10,7 @@ readme = "README.md"
 requires-python = ">=3.10"
 license = {text = "MIT"}
 authors = [
-    {name = "Project Capture Team", email = "support@projectcapture.dev"}
+    {name = "Project Capture Team"}
 ]
 classifiers = [
     "Development Status :: 4 - Beta",
@@ -57,10 +57,10 @@ docs = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/yourusername/project-capture"
-Documentation = "https://project-capture.readthedocs.io"
-Repository = "https://github.com/yourusername/project-capture"
-Issues = "https://github.com/yourusername/project-capture/issues"
+Homepage = "https://github.com/veteranbv/project_capture"
+Documentation = "https://github.com/veteranbv/project_capture/tree/main/docs"
+Repository = "https://github.com/veteranbv/project_capture"
+Issues = "https://github.com/veteranbv/project_capture/issues"
 
 [project.scripts]
 project-capture = "project_capture.cli:main"

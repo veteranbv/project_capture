@@ -181,6 +181,8 @@ The generated snapshot will be saved in the `output/` directory, organized by pr
 - Contents of all relevant files
 - Optional wrapping in an AI-ready prompt format
 
+Some things are always left out: version control data (`.git`, `.hg`, `.svn`), earlier snapshots, and the tool's own log and `config.json`.
+
 ## Configuration
 
 The tool uses a `config.json` file to store your preferences and project configurations. This file is created automatically when you run the tool for the first time and is updated as you make choices. Each project configuration can include:

@@ -11,6 +11,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - A `config.json` that belongs to another program, or has a mistake in it, is no longer replaced
 - A configuration that differs only in its ignore, gitignore or performance settings is no longer dropped as a duplicate
+- The directory tree lists folders above their contents
+- Text files are no longer left out as binary when a character crosses the 8 KB that are checked
+- Files keep their exact content, also Markdown files and files with code fences in them
+- `.git`, `.hg` and `.svn`, earlier snapshots and the tool's own log and settings are left out
+- A missing folder, an unreadable folder and a named pipe are reported, and errors reach the log file
 
 ## [0.2.0] - 2025-01-16
 

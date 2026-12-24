@@ -291,8 +291,10 @@ class StreamingCapture:
             current_dir = Path(dirpath)
             matchers = matchers_for.pop(current_dir)
             if use_project_gitignore and ".gitignore" in filenames:
-                own = PatternMatcher.from_file(current_dir / ".gitignore", current_dir)
-                matchers = [*matchers, own]
+                ignore_file = current_dir / ".gitignore"
+                # Git does not follow links to ignore files. This tool always did at the top.
+                if current_dir == self.root_directory or not ignore_file.is_symlink():
+                    matchers = [*matchers, PatternMatcher.from_file(ignore_file, current_dir)]
 
             # Filter directories
             dirnames[:] = sorted(

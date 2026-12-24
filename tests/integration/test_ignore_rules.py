@@ -182,6 +182,16 @@ def test_a_named_pipe_is_not_read_for_patterns(folder):
     assert "Not a regular file" in result["errors"][0]
 
 
+@pytest.mark.skipif(ON_WINDOWS, reason="needs symbolic links")
+def test_a_link_to_an_ignore_file_only_counts_at_the_top(folder):
+    _project(folder, {}, ["a.py", "b.log", "web/a.py", "web/b.log"])
+    for name, link in (("py", folder / "web" / ".gitignore"), ("log", folder / ".gitignore")):
+        rules = folder.parent / name
+        rules.write_text(f"*.{name}\n")
+        link.symlink_to(rules)
+    assert _captured(folder)[0] == ["a.py", "web/a.py"]
+
+
 def test_an_invalid_pattern_of_the_user_is_an_error(folder):
     _project(folder, {}, ["a.py"])
     with pytest.raises(ProjectSnapshotError, match=r"Invalid ignore pattern: secret\\$"):

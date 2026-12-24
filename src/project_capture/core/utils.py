@@ -88,7 +88,12 @@ def full_path(folder: str | Path) -> Path:
     Returns:
         Path: The full path
     """
-    return Path(os.path.abspath(os.path.expanduser(folder)))  # noqa: PTH100, PTH111
+    path = Path.cwd() / os.path.expanduser(folder)  # noqa: PTH111
+    if ".." in path.parts:
+        # It goes up from where a link leads, so everything before the last one is resolved
+        end = len(path.parts) - path.parts[::-1].index("..")
+        path = Path(*path.parts[:end]).resolve().joinpath(*path.parts[end:])
+    return path
 
 
 def get_subdirectories(path: str | Path) -> list[Path]:

@@ -113,6 +113,16 @@ def test_a_link_to_a_folder_stays_a_link(folder, run):
     assert [(c["project_name"], c["directory"]) for c in _saved(folder)] == [("current", str(link))]
 
 
+@pytest.mark.skipif(os.name == "nt", reason="needs symbolic links")
+@pytest.mark.parametrize("typed", ["link/..", "../work/link/.."])
+def test_two_dots_go_up_from_where_a_link_leads(folder, run, typed):
+    other = folder.parent / "other"
+    (other / "project").mkdir(parents=True)
+    (folder / "link").symlink_to(other / "project")
+    run("y", typed, *CREATE)
+    assert [(c["project_name"], c["directory"]) for c in _saved(folder)] == [("other", str(other))]
+
+
 def test_a_configuration_saved_with_a_short_folder_is_still_found(folder, run):
     other = _entry(folder.parent, project_name="other")
     run("n", "1", "n", saved={"configurations": [other, _entry(".")], "last_directory": "."})

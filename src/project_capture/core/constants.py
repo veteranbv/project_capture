@@ -7,6 +7,9 @@ CONFIG_FILE = "config.json"
 MAX_CONFIGS_PER_PROJECT = 5
 DEFAULT_LOG_FILE = "project_snapshot.log"
 
+# Version control data. Git never lists it either, and it can hold passwords.
+VERSION_CONTROL_NAMES = frozenset({".git", ".hg", ".svn"})
+
 # File extensions to treat as binary without content checking
 BINARY_EXTENSIONS = frozenset(
     {

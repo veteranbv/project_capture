@@ -3,9 +3,13 @@ Improved capture module with streaming output, better error handling, and modern
 No async dependencies required.
 """
 
+import codecs
+import json
 import logging
 import mmap
 import os
+import re
+import stat
 import tempfile
 import time
 from collections.abc import Callable, Iterator
@@ -17,11 +21,36 @@ from typing import Any, TextIO, cast
 
 import pathspec
 
-from project_capture.core.constants import BINARY_EXTENSIONS, LANGUAGE_MAP
+from project_capture.core.constants import (
+    BINARY_EXTENSIONS,
+    CONFIG_FILE,
+    DEFAULT_LOG_FILE,
+    LANGUAGE_MAP,
+    VERSION_CONTROL_NAMES,
+)
 from project_capture.core.exceptions import ProjectSnapshotError
-from project_capture.core.types import ProjectContentsResult
+from project_capture.core.types import ProjectContentsResult, is_valid_app_config
 
-logger = logging.getLogger(__name__)
+# The logger that configure_logging() connects to the log file
+logger = logging.getLogger("snapshot")
+
+# How every snapshot starts
+SNAPSHOT_START = re.compile(
+    r"# Project Snapshot: .*\r?\n\r?\n(<project_contents>\r?\n)?## Directory Tree\r?\n"
+)
+
+
+def is_own_file(path: Path, content: str) -> bool:
+    """Whether this tool wrote the file: an earlier snapshot, its log or its settings."""
+    if path.name == DEFAULT_LOG_FILE:
+        return True
+    if path.name == CONFIG_FILE:
+        try:
+            config = json.loads(content)
+        except ValueError:
+            return False
+        return is_valid_app_config(config) and bool(config["configurations"])
+    return SNAPSHOT_START.match(content) is not None
 
 
 @dataclass
@@ -32,6 +61,7 @@ class FileResult:
     content: str = ""
     processed: bool = True
     skipped: bool = False
+    own: bool = False
     error: str | None = None
     size: int = 0
     lines: int = 0
@@ -74,8 +104,8 @@ def atomic_write(target_path: Path, mode: str = "w", encoding: str = "utf-8") ->
         # Atomic rename on success
         Path(temp_path).replace(target_path)
 
-    except Exception:
-        # Clean up temporary file on error
+    except BaseException:
+        # Clean up temporary file on error, and when the user stops the program
         with suppress(OSError):
             Path(temp_path).unlink()
         raise
@@ -152,9 +182,10 @@ class FileProcessor:
                     # Check for null bytes
                     if b"\0" in chunk:
                         return True
-                    # Try UTF-8 decode
+                    # Try UTF-8 decode. The chunk may end in the middle of a character.
+                    decoder = codecs.getincrementaldecoder("utf-8")()
                     try:
-                        chunk.decode("utf-8")
+                        decoder.decode(chunk, final=len(chunk) < 8192)
                     except UnicodeDecodeError:
                         return True
             except Exception:
@@ -190,33 +221,18 @@ class FileProcessor:
 
         return content, line_count
 
-    def escape_markdown(self, text: str, language: str) -> str:
-        """Escape markdown syntax if needed."""
-        if language != "markdown":
-            return text
-
-        # Escape triple backticks
-        text = text.replace("```", "\\`\\`\\`")
-
-        # Escape other markdown syntax
-        for char in r"\_*[]()#+-.!":
-            text = text.replace(char, f"\\{char}")
-
-        return text
-
     def format_file_content(self, path: Path, content: str) -> str:
         """Format file content for output."""
-        language = LANGUAGE_MAP.get(path.suffix.lower(), "")
-
-        # Escape if markdown
-        if language == "markdown":
-            content = self.escape_markdown(content, language)
+        language = LANGUAGE_MAP.get(path.suffix.lower()) or LANGUAGE_MAP.get(path.name.lower(), "")
 
         # Ensure proper line ending
         if not content.endswith("\n"):
             content += "\n"
 
-        return f"```{language}\n{content}```\n\n"
+        # The fence has to be longer than any run of backticks in the file, which could close it
+        longest = max((len(run) for run in re.findall("`+", content)), default=0)
+        fence = "`" * max(3, longest + 1)
+        return f"{fence}{language}\n{content}{fence}\n\n"
 
 
 class StreamingCapture:
@@ -247,6 +263,8 @@ class StreamingCapture:
 
     def _should_ignore(self, path: Path, patterns: pathspec.PathSpec) -> bool:
         """Check if a path should be ignored."""
+        if path.name in VERSION_CONTROL_NAMES:
+            return True
         try:
             rel_path = path.relative_to(self.root_directory)
             return patterns.match_file(str(rel_path))
@@ -258,7 +276,11 @@ class StreamingCapture:
         # Collect all files first for consistent ordering
         all_files = []
 
-        for dirpath, dirnames, filenames in os.walk(self.root_directory):
+        def unreadable(error: OSError) -> None:
+            self.stats.errors.append(f"{error.filename}: {error}")
+            logger.warning(f"Error reading folder {error.filename}: {error}")
+
+        for dirpath, dirnames, filenames in os.walk(self.root_directory, onerror=unreadable):
             current_dir = Path(dirpath)
 
             # Filter directories
@@ -285,17 +307,13 @@ class StreamingCapture:
         for file_path in files:
             rel_path = file_path.relative_to(self.root_directory)
 
-            for i, parent in enumerate(rel_path.parents[:-1]):
+            # parents starts with the innermost folder. The outermost has to be written first.
+            for parent in reversed(rel_path.parents):
                 if parent not in seen_dirs:
                     seen_dirs.add(parent)
-                    level = len(rel_path.parents) - i - 2
-                    indent = "    " * (level + 1)
-                    output.write(f"{indent}{parent.name}/\n")
+                    output.write(f"{'    ' * len(parent.parts)}{parent.name}/\n")
 
-            # Write the file
-            level = len(rel_path.parents) - 1
-            indent = "    " * (level + 1)
-            output.write(f"{indent}{file_path.name}\n")
+            output.write(f"{'    ' * len(rel_path.parts)}{file_path.name}\n")
 
         output.write("```\n\n")
 
@@ -306,11 +324,15 @@ class StreamingCapture:
 
         try:
             # Get file size
-            result.size = file_path.stat().st_size
+            info = file_path.stat()
+            result.size = info.st_size
+            if not stat.S_ISREG(info.st_mode):
+                raise ProjectSnapshotError("Not a regular file")  # Reading a pipe waits forever
 
             # Read content
             content, line_count = self.file_processor.read_file(file_path)
             result.lines = line_count
+            result.own = is_own_file(rel_path, content)
 
             # Format output
             output_parts = [
@@ -382,6 +404,9 @@ class StreamingCapture:
         """
         Capture project with streaming output.
         """
+        if not self.root_directory.is_dir():
+            raise ProjectSnapshotError(f"Not a folder: {self.root_directory}")
+
         logger.info(f"Starting capture of: {self.root_directory}")
 
         pattern_specs = []
@@ -405,7 +430,7 @@ class StreamingCapture:
                 return False
 
         files = [path for path in self._walk_sorted(combined_patterns) if not _is_output_file(path)]
-        results = self._process_files(files)
+        results = [result for result in self._process_files(files) if not result.own]
 
         with atomic_write(self.output_path) as output:
             output.write(f"# Project Snapshot: {self.project_name}\n\n")
@@ -413,7 +438,7 @@ class StreamingCapture:
             if self.include_in_prompt:
                 output.write("<project_contents>\n")
 
-            self._write_directory_tree(output, files)
+            self._write_directory_tree(output, [result.path for result in results])
             output.write("## File Contents\n\n")
             for result in results:
                 output.write(result.content)

@@ -8,6 +8,7 @@ from project_capture.core.capture import save_project_contents
 from project_capture.core.config import (
     MAX_CONFIGS_PER_PROJECT,
     add_configuration,
+    configurations_of,
     create_default_config,
     delete_configuration,
     load_config,
@@ -16,7 +17,12 @@ from project_capture.core.config import (
 )
 from project_capture.core.exceptions import ProjectSnapshotError
 from project_capture.core.types import ProjectConfig, is_valid_project_config
-from project_capture.core.utils import configure_logging, get_output_path, sanitize_filename
+from project_capture.core.utils import (
+    configure_logging,
+    full_path,
+    get_output_path,
+    sanitize_filename,
+)
 
 logger = configure_logging()
 
@@ -37,13 +43,13 @@ def main() -> None:
         return
 
     # Directory selection
-    root_directory = st.text_input("Project Directory", value=str(Path.cwd()))
+    root_directory = str(full_path(st.text_input("Project Directory", value=str(Path.cwd()))))
     if not Path(root_directory).is_dir():
         st.error("Invalid directory path")
         return
 
     # Get configurations for current directory
-    matching_configs = [c for c in config["configurations"] if c["directory"] == root_directory]
+    matching_configs = configurations_of(config, root_directory)
 
     # Configuration management
     st.subheader("Configuration Management")

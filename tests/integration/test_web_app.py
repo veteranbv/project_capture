@@ -82,6 +82,15 @@ def test_the_selected_configuration_is_the_one_that_runs(folder):
     assert _snapshots(folder) == ["output/beta/beta.md"]
 
 
+def test_a_folder_can_be_written_the_short_way(folder):
+    app = _open(folder, _entry(".", "demo"))
+    assert app.selectbox[0].options == ["1. demo (demo.md)", "Create New"]
+    app.text_input[0].set_value(".").run()
+    assert app.selectbox[0].options == ["1. demo (demo.md)", "Create New"]
+    _select(app, "Create New")
+    assert app.text_input[1].value == folder.name
+
+
 def test_configurations_with_the_same_name_are_told_apart(folder):
     first = _entry(folder, "same", output_pattern="one.md")
     second = _entry(folder, "same", output_pattern="two.md")

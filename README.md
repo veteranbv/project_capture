@@ -187,7 +187,7 @@ Some things are always left out: version control data (`.git`, `.hg`, `.svn`), e
 
 The tool uses a `config.json` file to store your preferences and project configurations. This file is created automatically when you run the tool for the first time and is updated as you make choices. Each project configuration can include:
 
-- Project name and output pattern
+- Project name and output pattern, which can contain `{time}` and `{project_name}`
 - AI prompt inclusion setting
 - Gitignore settings (local and project)
 - Custom ignore patterns

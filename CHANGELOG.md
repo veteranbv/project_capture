@@ -23,6 +23,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The web interface writes snapshots to `output/` in the working folder and shows where they are
 - Editing in the web interface keeps settings it does not show, and no longer removes a second ignore pattern
 - A double click on "Confirm Deletion" in the web interface no longer deletes two configurations
+- `python -m project_capture.cli`, `--help` and `--version` work, and the options leave no log file behind
+- The project folder can be typed as `.`, `..` or `~/work`
+- Output patterns can contain `{project_name}`, as `config.json.example` shows, and an invalid pattern is named
+- Patterns from an ignore file are imported the way git reads them
+- The command line tool shows names and patterns with square brackets, and ends without a traceback on Ctrl-C
 
 ## [0.2.0] - 2025-01-16
 
